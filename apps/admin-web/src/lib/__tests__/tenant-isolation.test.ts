@@ -85,6 +85,7 @@ import * as promotion from "../actions/promotion";
 import * as schools from "../actions/schools";
 import * as settings from "../actions/settings";
 import * as staff from "../actions/staff";
+import * as studentFields from "../actions/student-fields";
 import * as studentImport from "../actions/student-import";
 import * as students from "../actions/students";
 import * as superAdmin from "../actions/super-admin";
@@ -130,6 +131,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   schools,
   settings,
   staff,
+  "student-fields": studentFields,
   "student-import": studentImport,
   students,
   "super-admin": superAdmin,
@@ -752,6 +754,37 @@ const CASES: Record<string, Case> = {
   "fee-plan.getStudentFeePlan": {
     call: (t) => feePlan.getStudentFeePlan(t.student),
     roles: ["ACCOUNTANT"],
+  },
+
+  // student-fields
+  "student-fields.getStudentFieldSettings": {
+    call: () => studentFields.getStudentFieldSettings(),
+  },
+  "student-fields.enableLibraryField": {
+    call: () => studentFields.enableLibraryField("religion"),
+  },
+  "student-fields.createStudentField": {
+    call: () =>
+      studentFields.createStudentField({
+        // Unique per call: the case may run more than once.
+        label: `Hobby ${Math.random().toString(36).slice(2, 8)}`,
+        type: "TEXT",
+      }),
+  },
+  "student-fields.updateStudentField": {
+    call: (t) =>
+      studentFields.updateStudentField(t.studentField, {
+        label: `House ${run}`,
+        options: ["Red", "Blue", "Green"],
+        required: false,
+        showInList: true,
+      }),
+  },
+  "student-fields.setStudentFieldActive": {
+    call: (t) => studentFields.setStudentFieldActive(t.studentField, true),
+  },
+  "student-fields.moveStudentField": {
+    call: (t) => studentFields.moveStudentField(t.studentField, "down"),
   },
 
   // import-mapping

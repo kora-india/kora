@@ -10,6 +10,7 @@ import {
   MoreVertical,
   Users,
   Upload,
+  Download,
   ArrowUpDown,
   X,
   CheckCircle2,
@@ -62,6 +63,10 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { unwrapAction } from "@/lib/action-result";
+import {
+  formatFieldValue,
+  type StudentFieldDef,
+} from "@/lib/students/extra-fields";
 
 const FEE_BADGE: Record<string, string> = {
   PAID: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800",
@@ -151,7 +156,14 @@ interface Props {
   canWaiveFees?: boolean;
   /** The search, class and section filters the server used to load `students`. */
   appliedFilters?: { q: string; classId: string; sectionId: string };
+  /** The school's own fields, in order. */
+  studentFields?: StudentFieldDef[];
+  /** School admins can change those fields. */
+  canManageFields?: boolean;
 }
+
+/** One empty list for every render, so effects keyed on it don't loop. */
+const NO_FIELDS: StudentFieldDef[] = [];
 
 const PAGE_SIZES = [10, 20, 50, 100];
 
@@ -163,7 +175,16 @@ export function StudentsContent({
   canImportHistory = false,
   canWaiveFees = false,
   appliedFilters,
+  studentFields = NO_FIELDS,
+  canManageFields = false,
 }: Readonly<Props>) {
+  // The school's fields shown as list columns, and those that can filter it.
+  const listFields = studentFields.filter((f) => f.showInList);
+  const filterFields = listFields.filter(
+    (f) => f.type === "SELECT" || f.type === "YES_NO",
+  );
+  const [fieldFilters, setFieldFilters] = useState<Record<string, string>>({});
+  const [exporting, setExporting] = useState(false);
   const router = useRouter();
   const { resolvedTheme } = useTheme();
   const brandColor = useBrandHex();
@@ -369,12 +390,22 @@ export function StudentsContent({
         selectedAttendanceStatus === "all" ||
         studentAttendanceStatus === selectedAttendanceStatus;
 
+      const matchFields = Object.entries(fieldFilters).every(([key, want]) => {
+        if (want === "all") return true;
+        const value = s.extraFields?.[key];
+        if (want === "__none") return value === undefined || value === "";
+        if (want === "__yes") return value === true;
+        if (want === "__no") return value === false;
+        return value === want;
+      });
+
       return (
         matchSearch &&
         matchClass &&
         matchSection &&
         matchFeeStatus &&
-        matchAttendance
+        matchAttendance &&
+        matchFields
       );
     });
 
@@ -422,6 +453,7 @@ export function StudentsContent({
     selectedSection,
     selectedFeeStatus,
     selectedAttendanceStatus,
+    fieldFilters,
     sortBy,
   ]);
 
@@ -440,6 +472,7 @@ export function StudentsContent({
     selectedSection ||
     selectedFeeStatus !== "all" ||
     selectedAttendanceStatus !== "all" ||
+    Object.values(fieldFilters).some((v) => v !== "all") ||
     sortBy !== "default",
   );
 
@@ -449,6 +482,7 @@ export function StudentsContent({
     setSelectedSection("");
     setSelectedFeeStatus("all");
     setSelectedAttendanceStatus("all");
+    setFieldFilters({});
     setSortBy("default");
     setPage(1);
   };
@@ -558,6 +592,34 @@ export function StudentsContent({
                   Promote
                 </button>
               )}
+              <button
+                type="button"
+                disabled={exporting || filteredAndSorted.length === 0}
+                onClick={async () => {
+                  setExporting(true);
+                  try {
+                    const { downloadStudentsExport } =
+                      await import("@/lib/students-export");
+                    await downloadStudentsExport(
+                      filteredAndSorted,
+                      studentFields,
+                    );
+                  } catch {
+                    toast.error("Couldn't make the file. Try again.");
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+                title="Download the students shown as an Excel file"
+                className="flex items-center gap-2 h-9 px-4 bg-background border rounded-lg text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                {exporting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                Export
+              </button>
               <button
                 type="button"
                 onClick={() =>
@@ -674,6 +736,33 @@ export function StudentsContent({
             ]}
           />
 
+          {/* The school's own fields shown in the list */}
+          {filterFields.map((f) => (
+            <Select
+              key={f.key}
+              aria-label={`Filter by ${f.label}`}
+              value={fieldFilters[f.key] ?? "all"}
+              onChange={(val) => {
+                setFieldFilters((prev) => ({ ...prev, [f.key]: val }));
+                setPage(1);
+              }}
+              className="min-w-[150px] h-9"
+              options={[
+                { label: `${f.label}: All`, value: "all" },
+                ...(f.type === "YES_NO"
+                  ? [
+                      { label: `${f.label}: Yes`, value: "__yes" },
+                      { label: `${f.label}: No`, value: "__no" },
+                    ]
+                  : f.options.map((o) => ({
+                      label: `${f.label}: ${o}`,
+                      value: o,
+                    }))),
+                { label: `${f.label}: Not set`, value: "__none" },
+              ]}
+            />
+          ))}
+
           {/* Sort Options */}
           <div className="flex items-center gap-1.5">
             <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground hidden sm:block" />
@@ -714,7 +803,7 @@ export function StudentsContent({
           id="tour-students-table"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-xl border bg-card overflow-hidden shadow-sm"
+          className="relative rounded-xl border bg-card overflow-x-auto shadow-sm"
         >
           <table className="w-full text-sm">
             <thead>
@@ -731,6 +820,14 @@ export function StudentsContent({
                 <th className="h-10 px-4 text-left text-xs font-medium text-muted-foreground uppercase">
                   Parent
                 </th>
+                {listFields.map((f) => (
+                  <th
+                    key={f.key}
+                    className="h-10 px-4 text-left text-xs font-medium text-muted-foreground uppercase whitespace-nowrap"
+                  >
+                    {f.label}
+                  </th>
+                ))}
                 <th className="h-10 px-4 text-left text-xs font-medium text-muted-foreground uppercase">
                   Attendance
                 </th>
@@ -787,6 +884,16 @@ export function StudentsContent({
                         {s.parentPhone}
                       </p>
                     </td>
+                    {listFields.map((f) => (
+                      <td
+                        key={f.key}
+                        className="h-12 px-4 text-xs whitespace-nowrap"
+                      >
+                        {formatFieldValue(f, s.extraFields?.[f.key]) || (
+                          <span className="text-muted-foreground">–</span>
+                        )}
+                      </td>
+                    ))}
                     <td className="h-12 px-4">
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${attConfig.badge}`}
@@ -855,7 +962,7 @@ export function StudentsContent({
               })}
               {paginated.length === 0 && (
                 <tr>
-                  <td colSpan={canEdit ? 7 : 6}>
+                  <td colSpan={(canEdit ? 7 : 6) + listFields.length}>
                     <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
                       <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
                         <Users className="w-6 h-6 text-muted-foreground opacity-50" />
@@ -938,6 +1045,8 @@ export function StudentsContent({
             }
           }}
           student={editTarget}
+          fields={studentFields}
+          canManageFields={canManageFields}
           classes={classes}
         />
 
@@ -953,6 +1062,8 @@ export function StudentsContent({
             if (!open) setDialog("closed");
           }}
           classes={classes}
+          fields={studentFields}
+          canManageFields={canManageFields}
         />
         {canImportHistory && (
           <>
@@ -1205,6 +1316,34 @@ export function StudentsContent({
                               </div>
                             </div>
                           </div>
+                          {studentFields.length > 0 && (
+                            <div className="col-span-2 pt-4 border-t mt-2">
+                              <h4 className="text-sm font-bold mb-3">
+                                More Details
+                              </h4>
+                              <div className="grid grid-cols-2 gap-4">
+                                {studentFields.map((f) => (
+                                  <div key={f.key}>
+                                    <p className="text-xs text-muted-foreground font-medium uppercase mb-1">
+                                      {f.label}
+                                    </p>
+                                    <p className="text-sm font-medium">
+                                      {formatFieldValue(
+                                        f,
+                                        detailsModal.student.extraFields?.[
+                                          f.key
+                                        ],
+                                      ) || (
+                                        <span className="text-muted-foreground">
+                                          Not added
+                                        </span>
+                                      )}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ),
                     },

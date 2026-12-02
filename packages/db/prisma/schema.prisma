@@ -88,6 +88,7 @@ model School {
   transportRoutes             TransportRoute[]
   studentTransports           StudentTransport[]
   teacherSections             TeacherSection[]
+  studentFields               StudentField[]
   exams                       Exam[]
   timetablePeriods            TimetablePeriod[]
   timetableSlots              TimetableSlot[]
@@ -277,6 +278,9 @@ model Student {
   panNumber       String?
   /// APAAR ID (12 digits). Optional; one student's within a school.
   apaarId         String?
+  /// The school's own fields (StudentField), by key: text, numbers, dates as
+  /// "YYYY-MM-DD", true/false, and a sensitive one as { enc, last4 }.
+  extraFields     Json?
   isActive        Boolean                @default(true)
   createdAt       DateTime               @default(now())
   updatedAt       DateTime               @updatedAt
@@ -308,6 +312,31 @@ model Student {
   @@index([schoolId, isActive, classId])
   @@index([schoolId, isActive, name])
   @@map("students")
+}
+
+/// A field a school keeps for its students beyond the built-in ones: switched
+/// on from the field library (`key` is the library's) or made by the school
+/// (`key` starts with "c_"). Values live in Student.extraFields under `key`.
+model StudentField {
+  id         String    @id @default(cuid())
+  schoolId   String
+  key        String
+  label      String
+  /// TEXT, NUMBER, DATE, SELECT or YES_NO.
+  type       String
+  options    String[]
+  required   Boolean   @default(false)
+  showInList Boolean   @default(false)
+  position   Int       @default(0)
+  /// Switched off: hidden everywhere, values kept.
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  school     School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, key])
+  @@index([schoolId])
+  @@map("student_fields")
 }
 
 model Teacher {

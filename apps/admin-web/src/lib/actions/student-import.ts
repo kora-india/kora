@@ -25,6 +25,11 @@ import {
 import { actionErrorMessage } from "@/lib/action-errors";
 import { logActivity } from "@/lib/activity";
 import { ApaarIdSchema, PanSchema } from "@/lib/student-ids";
+import {
+  applyExtraValues,
+  loadStudentFields,
+} from "@/lib/students/extra-fields-server";
+import type { ExtraValues } from "@/lib/students/extra-fields";
 
 /** Spreadsheets give numbers for phones and pincodes; read them as text. */
 const cell = <T extends z.ZodTypeAny>(schema: T) =>
@@ -67,9 +72,14 @@ const importStudentSchema = z.object({
   pincode: optional,
   panNumber: PanSchema,
   apaarId: ApaarIdSchema,
+  /** The school's own fields, as typed, by key. */
+  extra: z.record(z.string(), z.unknown()).optional(),
 });
 
-type ImportRow = z.infer<typeof importStudentSchema> & { rowNumber: number };
+type ImportRow = z.infer<typeof importStudentSchema> & {
+  rowNumber: number;
+  extraValues: ExtraValues;
+};
 
 export interface ImportResult {
   imported: number;
@@ -161,17 +171,34 @@ async function importStudentRows(
 ): Promise<StudentsWithHistoryResult> {
   const schoolId = guard.schoolId!;
 
-  // 1. Validate each row's fields
+  // 1. Validate each row's fields, the school's own ones too. A required
+  //    field is only checked when the file has a column for it, so files
+  //    made before it existed (or for fee history) still import.
   const rows: ImportRow[] = [];
   const errors: string[] = [];
   let failed = 0;
+  const fileKeys = new Set(
+    (Array.isArray(data) ? data : []).flatMap((r) =>
+      r?.extra && typeof r.extra === "object" ? Object.keys(r.extra) : [],
+    ),
+  );
+  const fields = (await loadStudentFields(schoolId)).map((f) => ({
+    ...f,
+    required: f.required && fileKeys.has(f.key),
+  }));
   data.forEach((row, index) => {
     // The spreadsheet's own line number when the file sent it.
     const rowNumber =
       typeof row?.sheetRow === "number" ? row.sheetRow : index + 1;
     const parsed = importStudentSchema.safeParse(row);
     if (parsed.success) {
-      rows.push({ ...parsed.data, rowNumber });
+      const extra = applyExtraValues(fields, parsed.data.extra, null);
+      if ("error" in extra) {
+        failed++;
+        errors.push(`Row ${rowNumber}: ${extra.error}`);
+        return;
+      }
+      rows.push({ ...parsed.data, rowNumber, extraValues: extra.values });
     } else {
       failed++;
       errors.push(
@@ -458,6 +485,9 @@ async function importStudentRows(
             pincode: row.pincode || null,
             panNumber: row.panNumber ?? null,
             apaarId: row.apaarId ?? null,
+            extraFields: Object.keys(row.extraValues).length
+              ? row.extraValues
+              : undefined,
             isActive: true,
           });
         }

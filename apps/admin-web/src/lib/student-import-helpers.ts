@@ -2,6 +2,11 @@
  * Pure helpers for the bulk student import (D5, D6).
  */
 
+import {
+  fieldForHeader,
+  type StudentFieldDef,
+} from "@/lib/students/extra-fields";
+
 const ROMAN: Record<string, number> = {
   i: 1,
   ii: 2,
@@ -209,12 +214,33 @@ export const IMPORT_FIELDS = Object.keys(IMPORT_FIELD_LABELS) as ImportField[];
 export const isImportField = (v: unknown): v is ImportField =>
   typeof v === "string" && Object.hasOwn(IMPORT_FIELD_LABELS, v);
 
-/** The field each column fills, by header; null leaves the column out. */
-export type ColumnMapping = Record<string, ImportField | null>;
+/** One of the school's own fields, by key: "x:religion". */
+export type ExtraTarget = `x:${string}`;
+/** What a column can fill: a built-in field or one of the school's. */
+export type ImportTarget = ImportField | ExtraTarget;
 
-/** The mapping the header rules give a file. */
-export function guessColumnMapping(headers: string[]): ColumnMapping {
-  return Object.fromEntries(headers.map((h) => [h, importFieldForHeader(h)]));
+export const isExtraTarget = (v: unknown): v is ExtraTarget =>
+  typeof v === "string" && v.startsWith("x:") && v.length > 2;
+export const extraTarget = (key: string): ExtraTarget => `x:${key}`;
+
+/** The field each column fills, by header; null leaves the column out. */
+export type ColumnMapping = Record<string, ImportTarget | null>;
+
+/**
+ * The mapping the header rules give a file. A header that is exactly the
+ * name of one of the school's fields ("House", "Father's phone") fills that
+ * field; it's more specific than the built-in rules' keywords.
+ */
+export function guessColumnMapping(
+  headers: string[],
+  fields: StudentFieldDef[] = [],
+): ColumnMapping {
+  return Object.fromEntries(
+    headers.map((h) => {
+      const own = fieldForHeader(h, fields);
+      return [h, own ? extraTarget(own.key) : importFieldForHeader(h)];
+    }),
+  );
 }
 
 /**
@@ -317,7 +343,10 @@ export function importGender(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
-export type ImportRowValues = Partial<
+export type ImportRowValues = {
+  /** The school's own fields, as typed, by key. */
+  extra?: Record<string, string>;
+} & Partial<
   Record<
     | "name"
     | "class"
@@ -351,16 +380,28 @@ export type ImportRowValues = Partial<
 export function normalizeImportRow(
   row: Record<string, unknown>,
   mapping?: ColumnMapping,
+  fields: StudentFieldDef[] = [],
 ): ImportRowValues {
   const cells: Partial<Record<ImportField, string>> = {};
+  const extra: Record<string, string> = {};
   for (const [header, value] of Object.entries(row)) {
     const field = mapping
       ? (mapping[header] ?? null)
       : importFieldForHeader(header);
     const text =
       value === null || value === undefined ? "" : String(value).trim();
-    if (field && text && !cells[field]) cells[field] = text;
+    if (!field || !text) continue;
+    if (isExtraTarget(field)) {
+      const key = field.slice(2);
+      if (!extra[key]) extra[key] = text;
+    } else if (!cells[field]) cells[field] = text;
   }
+  // A father's or mother's name column also fills the school's field for it.
+  const has = (key: string) => fields.some((f) => f.key === key);
+  if (cells.fatherName && has("father_name") && !extra.father_name)
+    extra.father_name = cells.fatherName;
+  if (cells.motherName && has("mother_name") && !extra.mother_name)
+    extra.mother_name = cells.motherName;
   const full = [cells.firstName, cells.lastName].filter(Boolean).join(" ");
   const values: ImportRowValues = {
     name: cells.name ?? (full || undefined),
@@ -371,8 +412,17 @@ export function normalizeImportRow(
     dateOfBirth: cells.dateOfBirth,
     gender: cells.gender ? importGender(cells.gender) : undefined,
     bloodGroup: cells.bloodGroup,
-    parentName: cells.parentName ?? cells.fatherName ?? cells.motherName,
-    parentPhone: cells.parentPhone ?? cells.studentPhone,
+    parentName:
+      cells.parentName ??
+      cells.fatherName ??
+      cells.motherName ??
+      extra.father_name ??
+      extra.mother_name,
+    parentPhone:
+      cells.parentPhone ??
+      cells.studentPhone ??
+      extra.father_phone ??
+      extra.mother_phone,
     parentEmail: cells.parentEmail ?? cells.studentEmail,
     address: cells.address,
     city: cells.city,
@@ -381,9 +431,11 @@ export function normalizeImportRow(
     panNumber: cells.panNumber,
     apaarId: cells.apaarId,
   };
-  return Object.fromEntries(
+  const out = Object.fromEntries(
     Object.entries(values).filter(([, v]) => v !== undefined),
   ) as ImportRowValues;
+  if (Object.keys(extra).length > 0) out.extra = extra;
+  return out;
 }
 
 /**

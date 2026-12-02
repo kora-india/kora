@@ -25,6 +25,14 @@ vi.mock("@/lib/actions/student-import", () => ({
   bulkImportStudents: mocks.bulkImportStudents,
 }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
+// Making a field from a column is the Settings actions' job.
+vi.mock("@/lib/actions/student-fields", () => ({
+  createStudentField: vi.fn(),
+  updateStudentField: vi.fn(),
+  enableLibraryField: vi.fn(),
+  moveStudentField: vi.fn(),
+  setStudentFieldActive: vi.fn(),
+}));
 
 const classes = [
   { id: "class-4", name: "Class 4", sections: [{ id: "sec-a", name: "A" }] },
@@ -262,6 +270,8 @@ describe("ImportStudentsDialog template", () => {
     expect(mocks.downloadStudentsTemplate).toHaveBeenCalledWith({
       classes: [{ name: "Class 4", sections: ["A"] }],
       forSection: undefined,
+      // No fields of the school's own here.
+      fields: [],
     });
   });
 

@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+// Next.js resolves "server-only" at build time; vitest can't.
+vi.mock("server-only", () => ({}));
 import { prisma, purgeSchool } from "@schoolos/db";
 import { auth } from "@schoolos/auth";
 import { createStudent, deleteStudent, updateStudent } from "../students";

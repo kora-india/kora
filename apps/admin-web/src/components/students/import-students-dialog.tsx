@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useMemo } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload,
@@ -25,11 +25,19 @@ import {
   describeColumn,
   guessColumnMapping,
   hasStudentDetails,
+  extraTarget,
+  isExtraTarget,
   isImportField,
   missingImportColumns,
   normalizeImportRow,
   type ColumnMapping,
 } from "@/lib/student-import-helpers";
+import {
+  guessFieldFromColumn,
+  type FieldType,
+  type StudentFieldDef,
+} from "@/lib/students/extra-fields";
+import { FieldDialog } from "@/components/settings/student-fields-content";
 
 /** SheetJS names columns without a header "__EMPTY", "__EMPTY_1", … */
 const columnLabel = (header: string) =>
@@ -43,13 +51,33 @@ interface Props {
     name: string;
     sections: { id: string; name: string }[];
   }[];
+  /** The school's own fields, which columns can fill. */
+  fields?: StudentFieldDef[];
+  /** School admins can make a new field from a column. */
+  canManageFields?: boolean;
 }
+
+/** One empty list for every render, so effects keyed on it don't loop. */
+const NO_FIELDS: StudentFieldDef[] = [];
+
+/** The dropdown value that makes a new field from the column. */
+const NEW_FIELD = "__new_field";
 
 export function ImportStudentsDialog({
   open,
   onOpenChange,
   classes,
+  fields = NO_FIELDS,
+  canManageFields = false,
 }: Readonly<Props>) {
+  // The school's fields, plus any made from this file's columns.
+  const [ownFields, setOwnFields] = useState<StudentFieldDef[]>(fields);
+  // Fields changed elsewhere (or saved from here) arrive with fresh props.
+  useEffect(() => setOwnFields(fields), [fields]);
+  const [newField, setNewField] = useState<{
+    header: string;
+    initial: { label: string; type: FieldType; options: string[] };
+  } | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [sheetRows, setSheetRows] = useState<SheetRow[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
@@ -92,6 +120,7 @@ export function ImportStudentsDialog({
           cls && section
             ? { className: cls.name, section: section.name }
             : undefined,
+        fields: ownFields,
       });
     } catch {
       toast.error("Couldn't make the template. Try again.");
@@ -116,7 +145,7 @@ export function ImportStudentsDialog({
     setLoading(true);
     try {
       const { headers: fileHeaders, rows } = await readSpreadsheet(file);
-      const guessed = guessColumnMapping(fileHeaders);
+      const guessed = guessColumnMapping(fileHeaders, ownFields);
       touched.current = new Set();
       setHeaders(fileHeaders);
       setSheetRows(rows);
@@ -181,6 +210,15 @@ export function ImportStudentsDialog({
   };
 
   const setColumnField = (header: string, value: string) => {
+    if (value === NEW_FIELD) {
+      // Offer a field shaped like the column: "House" with its colours.
+      const guess = guessFieldFromColumn(sheetRows.map((r) => r.cells[header]));
+      setNewField({
+        header,
+        initial: { label: columnLabel(header).slice(0, 60), ...guess },
+      });
+      return;
+    }
     touched.current.add(header);
     setAiSuggested((s) => {
       const next = new Set(s);
@@ -189,7 +227,7 @@ export function ImportStudentsDialog({
     });
     setMapping((m) => ({
       ...m,
-      [header]: isImportField(value) ? value : null,
+      [header]: isImportField(value) || isExtraTarget(value) ? value : null,
     }));
   };
 
@@ -198,10 +236,10 @@ export function ImportStudentsDialog({
   const parsedData = useMemo(
     () =>
       sheetRows.flatMap(({ cells, sheetRow }) => {
-        const values = normalizeImportRow(cells, mapping);
+        const values = normalizeImportRow(cells, mapping, ownFields);
         return hasStudentDetails(values) ? [{ ...values, sheetRow }] : [];
       }),
-    [sheetRows, mapping],
+    [sheetRows, mapping, ownFields],
   );
   const missingColumns = missingImportColumns(mapping);
   // The first filled cell of each column, to help pick its field. It stays
@@ -466,11 +504,30 @@ export function ImportStudentsDialog({
                             }`}
                           >
                             <option value="">Don&apos;t import</option>
-                            {IMPORT_FIELDS.map((field) => (
-                              <option key={field} value={field}>
-                                {IMPORT_FIELD_LABELS[field]}
+                            <optgroup label="Student details">
+                              {IMPORT_FIELDS.map((field) => (
+                                <option key={field} value={field}>
+                                  {IMPORT_FIELD_LABELS[field]}
+                                </option>
+                              ))}
+                            </optgroup>
+                            {ownFields.length > 0 && (
+                              <optgroup label="Your school's fields">
+                                {ownFields.map((f) => (
+                                  <option
+                                    key={f.key}
+                                    value={extraTarget(f.key)}
+                                  >
+                                    {f.label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {canManageFields && (
+                              <option value={NEW_FIELD}>
+                                + Make a new field from this column
                               </option>
-                            ))}
+                            )}
                           </select>
                         </div>
                       );
@@ -712,6 +769,23 @@ export function ImportStudentsDialog({
           </div>
         </div>
       </motion.div>
+      {canManageFields && (
+        <FieldDialog
+          open={newField !== null}
+          field={null}
+          initial={newField?.initial}
+          onOpenChange={(o) => !o && setNewField(null)}
+          onCreated={(field) => {
+            const header = newField?.header;
+            setOwnFields((list) => [...list, field]);
+            if (header) {
+              touched.current.add(header);
+              setMapping((m) => ({ ...m, [header]: extraTarget(field.key) }));
+            }
+            setNewField(null);
+          }}
+        />
+      )}
     </div>
   );
 }

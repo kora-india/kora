@@ -6,6 +6,8 @@ import { getCache } from "@/lib/redis";
 import { can } from "@schoolos/types";
 import { getPermissions } from "@/lib/auth-guard";
 import { isAdmin } from "@/lib/session";
+import { publicExtraValues } from "@/lib/students/extra-fields";
+import { loadStudentFields } from "@/lib/students/extra-fields-server";
 
 export const metadata = { title: "Students" };
 
@@ -97,9 +99,17 @@ export default async function StudentsPage({
     }),
   );
 
+  const fields = await loadStudentFields(schoolId);
+
   return (
     <StudentsContent
-      students={students}
+      // The school's own fields go out masked where sensitive (Aadhaar).
+      students={students.map((s: any) => ({
+        ...s,
+        extraFields: publicExtraValues(s.extraFields),
+      }))}
+      studentFields={fields.map(({ id: _id, archived: _a, ...f }) => f)}
+      canManageFields={isAdmin(user.role)}
       classes={classes}
       canEdit={canEdit}
       canPromote={user.role === "SCHOOL_ADMIN"}

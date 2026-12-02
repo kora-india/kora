@@ -11,6 +11,7 @@
 
 import { STUDENT_TEMPLATE_HEADERS } from "@/lib/fees/fee-history";
 import { fillOf, saveWorkbook } from "@/lib/fees/fee-history-template";
+import type { StudentFieldDef } from "@/lib/students/extra-fields";
 
 export interface StudentsTemplateClass {
   name: string;
@@ -22,6 +23,17 @@ export interface StudentsTemplateOptions {
   classes: StudentsTemplateClass[];
   /** Fill Class and Section in for one section's list. */
   forSection?: { className: string; section: string };
+  /** The school's own fields, as extra columns after the built-in ones. */
+  fields?: StudentFieldDef[];
+}
+
+/** "A", "Z", "AA"… for a 1-based column number. */
+export function columnLetter(n: number): string {
+  let out = "";
+  for (let c = n; c > 0; c = Math.floor((c - 1) / 26)) {
+    out = String.fromCharCode(65 + ((c - 1) % 26)) + out;
+  }
+  return out;
 }
 
 /** Rows given Class and Section for one section's template. */
@@ -69,8 +81,8 @@ export const STUDENTS_TEMPLATE_INSTRUCTIONS = [
   "8. Save the file and upload it in Students → Import.",
 ];
 
-const headerColumn = (header: string) =>
-  STUDENT_TEMPLATE_HEADERS.indexOf(header) + 1;
+const headerColumn = (header: string, headers = STUDENT_TEMPLATE_HEADERS) =>
+  headers.indexOf(header) + 1;
 
 /** "students-template.xlsx", or "students-class-5-a.xlsx" for one section. */
 export function studentsTemplateFileName(options: StudentsTemplateOptions) {
@@ -91,17 +103,30 @@ export async function buildStudentsWorkbook(options: StudentsTemplateOptions) {
   // Sheet order: Students, Instructions, then the hidden lists.
   const instructions = book.addWorksheet("Instructions");
 
-  sheet.columns = STUDENT_TEMPLATE_HEADERS.map((header) => ({
+  const fields = options.fields ?? [];
+  const headers = [...STUDENT_TEMPLATE_HEADERS, ...fields.map((f) => f.label)];
+  const required = new Set([
+    ...REQUIRED,
+    ...fields.filter((f) => f.required).map((f) => f.label),
+  ]);
+  const text = new Set([
+    ...TEXT,
+    // Text and dates stay as typed; numbers and choices needn't.
+    ...fields
+      .filter((f) => f.type === "TEXT" || f.type === "DATE")
+      .map((f) => f.label),
+  ]);
+  sheet.columns = headers.map((header) => ({
     header,
     width:
       header === "Student Name" || header === "Parent Name"
         ? 24
         : header === "Address"
           ? 32
-          : Math.max(header.length + 4, 12),
+          : Math.min(Math.max(header.length + 4, 12), 36),
   }));
-  STUDENT_TEMPLATE_HEADERS.forEach((header, index) => {
-    if (TEXT.has(header)) sheet.getColumn(index + 1).numFmt = "@";
+  headers.forEach((header, index) => {
+    if (text.has(header)) sheet.getColumn(index + 1).numFmt = "@";
   });
   const head = sheet.getRow(1);
   head.height = 28;
@@ -109,8 +134,8 @@ export async function buildStudentsWorkbook(options: StudentsTemplateOptions) {
     const header = String(cell.value);
     cell.font = { bold: true };
     cell.alignment = { vertical: "middle", wrapText: true };
-    cell.fill = fillOf(REQUIRED.has(header) ? REQUIRED_COLOUR : HEADER_COLOUR);
-    if (REQUIRED.has(header)) cell.note = "Needed for every student";
+    cell.fill = fillOf(required.has(header) ? REQUIRED_COLOUR : HEADER_COLOUR);
+    if (required.has(header)) cell.note = "Needed for every student";
   });
 
   // Lists for the drop-downs, on a hidden sheet so long lists still work.
@@ -122,7 +147,7 @@ export async function buildStudentsWorkbook(options: StudentsTemplateOptions) {
   const fillList = (column: number, title: string, values: string[]) => {
     lists.getCell(1, column).value = title;
     values.forEach((v, i) => (lists.getCell(i + 2, column).value = v));
-    const letter = String.fromCharCode(64 + column);
+    const letter = columnLetter(column);
     return values.length
       ? `Lists!$${letter}$2:$${letter}$${values.length + 1}`
       : null;
@@ -154,17 +179,30 @@ export async function buildStudentsWorkbook(options: StudentsTemplateOptions) {
       warn: "Use a blood group from the list.",
     },
   ];
+  // The school's choice and yes/no fields get their lists too; a value off
+  // the list is refused, since the import would refuse it.
+  const strict = new Set<string>();
+  fields.forEach((f, i) => {
+    if (f.type !== "SELECT" && f.type !== "YES_NO") return;
+    const values = f.type === "YES_NO" ? ["Yes", "No"] : f.options;
+    dropDowns.push({
+      header: f.label,
+      range: fillList(5 + i, f.label, values),
+      warn: `Pick ${f.label} from the list.`,
+    });
+    strict.add(f.label);
+  });
   for (const { header, range, warn } of dropDowns) {
     if (!range) continue;
-    const column = headerColumn(header);
+    const column = headerColumn(header, headers);
     for (let row = 2; row <= VALIDATED_ROWS + 1; row++) {
       sheet.getCell(row, column).dataValidation = {
         type: "list",
         allowBlank: true,
         formulae: [range],
-        // A warning, not a refusal: new classes and sections are allowed.
+        // A warning for built-in lists: new classes and sections are allowed.
         showErrorMessage: true,
-        errorStyle: "warning",
+        errorStyle: strict.has(header) ? "stop" : "warning",
         errorTitle: header,
         error: warn,
       };
@@ -187,6 +225,21 @@ export async function buildStudentsWorkbook(options: StudentsTemplateOptions) {
   instructions.getColumn(1).width = 110;
   instructions.getColumn(1).alignment = { wrapText: true, vertical: "top" };
   const lines = [...STUDENTS_TEMPLATE_INSTRUCTIONS];
+  if (fields.length > 0) {
+    lines.push(
+      `Your school's own fields come after PAN Number: ${fields
+        .map((f) =>
+          f.type === "DATE"
+            ? `${f.label} (DD/MM/YYYY)`
+            : f.type === "YES_NO"
+              ? `${f.label} (Yes or No)`
+              : f.label,
+        )
+        .join(
+          ", ",
+        )}.${fields.some((f) => f.required) ? " Purple ones are needed for every student." : ""}`,
+    );
+  }
   if (options.forSection) {
     lines.push(
       `9. This file is for ${options.forSection.className} ${options.forSection.section}: Class and Section are already filled in for ${PREFILLED_ROWS} rows. Rows with only those filled are skipped. For more students, copy them down.`,

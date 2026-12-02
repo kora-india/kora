@@ -7,6 +7,8 @@ import {
   beforeAll,
   vi,
 } from "vitest";
+// Next.js resolves "server-only" at build time; vitest can't.
+vi.mock("server-only", () => ({}));
 import {
   bulkImportStudents,
   checkStudentsWithHistory,

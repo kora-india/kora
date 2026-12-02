@@ -304,6 +304,18 @@ export async function seedSchool(
   });
   t.override = override.id;
 
+  const studentField = await prisma.studentField.create({
+    data: {
+      schoolId: id,
+      key: "house",
+      label: label("House"),
+      type: "SELECT",
+      options: ["Red", "Blue"],
+      showInList: true,
+    },
+  });
+  t.studentField = studentField.id;
+
   // An unpaid April bill with a late fee, and a paid May bill.
   const unpaid = await prisma.feeCharge.create({
     data: {

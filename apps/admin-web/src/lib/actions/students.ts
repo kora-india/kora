@@ -19,6 +19,12 @@ import {
 } from "@/lib/grading";
 import { compareRollNumbers } from "@schoolos/types";
 import { classLabel, logActivity } from "@/lib/activity";
+import { publicExtraValues } from "@/lib/students/extra-fields";
+import {
+  applyExtraValues,
+  changedKeys,
+  loadStudentFields,
+} from "@/lib/students/extra-fields-server";
 
 const StudentSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -38,6 +44,8 @@ const StudentSchema = z.object({
   state: z.string().optional(),
   panNumber: PanSchema,
   apaarId: ApaarIdSchema,
+  /** The school's own fields, by key; checked against its definitions. */
+  extraFields: z.record(z.string(), z.unknown()).optional(),
 });
 
 import { can } from "@schoolos/types";
@@ -215,7 +223,13 @@ export async function createStudent(data: unknown) {
     };
   }
 
-  const { dateOfBirth, parentEmail, ...rest } = parsed.data;
+  const { dateOfBirth, parentEmail, extraFields, ...rest } = parsed.data;
+  const extra = applyExtraValues(
+    await loadStudentFields(user.schoolId),
+    extraFields,
+    null,
+  );
+  if ("error" in extra) return { error: extra.error };
 
   // Validate class belongs to school
   const classObj = await prisma.class.findFirst({
@@ -255,6 +269,7 @@ export async function createStudent(data: unknown) {
         schoolId: user.schoolId,
         parentEmail: parentEmail || null,
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null,
+        extraFields: extra.values,
       },
     });
 
@@ -359,7 +374,13 @@ export async function updateStudent(id: string, data: unknown) {
   );
   if (idProblem) return { error: idProblem };
 
-  const { dateOfBirth, parentEmail, ...rest } = parsed.data;
+  const { dateOfBirth, parentEmail, extraFields, ...rest } = parsed.data;
+  const extra = applyExtraValues(
+    await loadStudentFields(user.schoolId),
+    extraFields,
+    existing.extraFields,
+  );
+  if ("error" in extra) return { error: extra.error };
 
   try {
     const student = await prisma.student.update({
@@ -370,6 +391,7 @@ export async function updateStudent(id: string, data: unknown) {
         apaarId: rest.apaarId ?? null,
         parentEmail: parentEmail || null,
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null,
+        extraFields: extra.values,
       },
     });
     await Promise.all([
@@ -383,9 +405,11 @@ export async function updateStudent(id: string, data: unknown) {
     revalidatePath("/analytics");
     const before = existing as Record<string, unknown>;
     const after = student as Record<string, unknown>;
-    const changed = Object.keys(parsed.data).filter(
+    const changed = [...Object.keys(rest), "parentEmail", "dateOfBirth"].filter(
       (key) => String(before[key] ?? "") !== String(after[key] ?? ""),
     );
+    // The school's own fields by key only: their values can be sensitive.
+    changed.push(...changedKeys(existing.extraFields, extra.values));
     await logActivity(user, {
       action: "student.update",
       module: "students",
@@ -679,6 +703,8 @@ export async function getStudentDetails(id: string) {
 
         return {
           ...s,
+          // Sensitive values (Aadhaar) only as their masked text.
+          extraFields: publicExtraValues(s.extraFields),
           exams: processedExams,
           attendanceSummary,
         };
