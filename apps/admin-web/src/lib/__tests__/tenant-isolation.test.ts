@@ -73,6 +73,7 @@ import * as feeGenerator from "../actions/fee-generator";
 import * as feeHistory from "../actions/fee-history";
 import * as feeImport from "../actions/fee-import";
 import * as feeMigration from "../actions/fee-migration";
+import * as feePlan from "../actions/fee-plan";
 import * as feeSettings from "../actions/fee-settings";
 import * as importMapping from "../actions/import-mapping";
 import * as ledger from "../actions/ledger";
@@ -117,6 +118,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "fee-history": feeHistory,
   "fee-import": feeImport,
   "fee-migration": feeMigration,
+  "fee-plan": feePlan,
   "fee-settings": feeSettings,
   "import-mapping": importMapping,
   ledger,
@@ -715,6 +717,41 @@ const CASES: Record<string, Case> = {
         fromSessionId: t.oldSession,
         toSessionId: t.session,
       }),
+  },
+
+  // fee-plan
+  "fee-plan.saveFeePlan": {
+    call: (t) =>
+      feePlan.saveFeePlan({
+        sessionId: t.session,
+        rows: [
+          {
+            classId: t.class,
+            amounts: { [t.component]: 1234, [t.extraComponent]: 50 },
+          },
+        ],
+      }),
+  },
+  "fee-plan.setFeeHeadActive": {
+    call: (t) => feePlan.setFeeHeadActive(t.extraComponent, true),
+  },
+  "fee-plan.saveConcession": {
+    call: (t) =>
+      feePlan.saveConcession({
+        studentId: t.student,
+        sessionId: t.session,
+        componentId: t.component,
+        kind: "DISCOUNT",
+        value: 100,
+        note: "Sibling",
+      }),
+  },
+  "fee-plan.removeConcession": {
+    call: (t) => feePlan.removeConcession(t.override),
+  },
+  "fee-plan.getStudentFeePlan": {
+    call: (t) => feePlan.getStudentFeePlan(t.student),
+    roles: ["ACCOUNTANT"],
   },
 
   // import-mapping

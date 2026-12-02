@@ -371,10 +371,10 @@ export function ImportHistoryDialog({
 
   const notReady = setup
     ? !setup.session
-      ? "Set a current academic session in Fee Settings first."
+      ? "Set the current academic year in Settings → Academic Years first."
       : withStudents
         ? setup.feeHeadCount === 0
-          ? "Add your fee heads in Fee Settings first."
+          ? "Add your fee heads in Fees → Fee Plan first."
           : ""
         : setup.studentCount === 0
           ? "Add your students first, then import their fee history."
@@ -458,7 +458,7 @@ export function ImportHistoryDialog({
               <p className="text-xs text-muted-foreground mb-2">
                 {withStudents
                   ? "It's blank. Put one student on each row, with what was billed and paid each month."
-                  : "Each month's fees are filled in from your fee structure. Fill in what was paid, and change anything that's different."}
+                  : "Each month's fees are filled in from your fee plan. Fill in what was paid, and change anything that's different."}
               </p>
               <button
                 type="button"
@@ -682,13 +682,13 @@ export function ImportHistoryDialog({
             {check.totals.discounts > 0 && (
               <Notice>
                 {formatCurrency(check.totals.discounts)} of fees are below your
-                fee structure and count as discounts.
+                fee plan and count as discounts.
               </Notice>
             )}
             {check.totals.otherFees > 0 && (
               <Notice>
                 {formatCurrency(check.totals.otherFees)} of fees are above your
-                fee structure, or have none to follow, and go under Other Fees.
+                fee plan, or have none to follow, and go under Other Fees.
               </Notice>
             )}
             {check.newHeads.length > 0 && (

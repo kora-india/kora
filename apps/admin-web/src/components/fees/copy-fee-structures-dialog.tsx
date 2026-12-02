@@ -129,15 +129,14 @@ export function CopyFeeStructuresDialog({
       return;
     }
     const parts = [
-      `Copied ${res.copied.length} fee structure${res.copied.length === 1 ? "" : "s"} to ${sessionName(toId)}`,
-      `${res.classesAssigned} class${res.classesAssigned === 1 ? "" : "es"} assigned`,
+      `Copied fees to ${sessionName(toId)} for ${res.classesAssigned} class${res.classesAssigned === 1 ? "" : "es"}`,
     ];
     if (concessions)
       parts.push(`${res.concessions} student concessions copied`);
     toast.success(parts.join(", "));
     if (res.skippedClasses.length > 0) {
       toast.info(
-        `Already had a structure in ${sessionName(toId)}, so left as they were: ${res.skippedClasses.join(", ")}`,
+        `Already had fees in ${sessionName(toId)}, so left as they were: ${res.skippedClasses.join(", ")}`,
       );
     }
     onOpenChange(false);
@@ -148,8 +147,8 @@ export function CopyFeeStructuresDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Copy fee structures"
-      description="Start a session's fees from another one: every structure, the classes it's assigned to, and optionally student concessions."
+      title="Copy fees from another year"
+      description="Start a year's fees from another year's: every class's fees and, if you like, student concessions."
       icon={<Copy className="w-5 h-5" />}
       className="max-w-xl"
     >
@@ -163,7 +162,7 @@ export function CopyFeeStructuresDialog({
               className={selectCls}
             >
               <option value="" disabled>
-                Choose a session
+                Choose a year
               </option>
               {byStart
                 .filter((s) => s.id !== toId)
@@ -174,7 +173,7 @@ export function CopyFeeStructuresDialog({
                     disabled={!withStructures(s.id)}
                   >
                     {s.name}
-                    {withStructures(s.id) ? "" : " (no fee structures)"}
+                    {withStructures(s.id) ? "" : " (no fees set)"}
                   </option>
                 ))}
             </select>
@@ -256,7 +255,7 @@ export function CopyFeeStructuresDialog({
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
             {sources.length === 0
               ? "Nothing to copy"
-              : `${toCopy.length} of ${sources.length} structures will be copied`}
+              : `${toCopy.length} of ${sources.length} fee lists will be copied`}
           </p>
           <ul className="rounded-xl border divide-y max-h-56 overflow-y-auto">
             {sources.map((s) => {

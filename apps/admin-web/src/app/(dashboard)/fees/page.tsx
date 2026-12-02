@@ -13,8 +13,19 @@ export const metadata = { title: "Fees Management" };
 export default async function FeesPage(props: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  // The old Logs & Activities tab moved to the ledger.
-  if ((await props.searchParams)?.tab === "logs") redirect("/ledger");
+  // The old Logs & Activities tab moved to the ledger, and the old tabs got
+  // plainer names (links to them may be bookmarked or in emails).
+  const tab = (await props.searchParams)?.tab;
+  if (tab === "logs") redirect("/ledger");
+  const RENAMED: Record<string, string> = {
+    collection: "collect",
+    generator: "bills",
+    assignments: "plan",
+    settings: "plan",
+  };
+  if (typeof tab === "string" && RENAMED[tab]) {
+    redirect(`/fees?tab=${RENAMED[tab]}`);
+  }
 
   const session = await auth();
   if (!session?.user) redirect("/login");
@@ -163,6 +174,34 @@ export default async function FeesPage(props: {
     ),
   ]);
 
+  // The current year's concessions, for the Fee Plan tab and the checklist.
+  const currentSessionId = academicSessions.find((s) => s.isCurrent)?.id;
+  const concessions = currentSessionId
+    ? await getCache(
+        `cache:${schoolId}:students:concessions:${currentSessionId}`,
+        () =>
+          prisma.studentFeeOverride.findMany({
+            where: {
+              sessionId: currentSessionId,
+              student: { schoolId, isActive: true },
+            },
+            select: {
+              id: true,
+              studentId: true,
+              componentId: true,
+              isExempt: true,
+              discountAmount: true,
+              amount: true,
+              remarks: true,
+              student: {
+                select: { name: true, rollNumber: true, classId: true },
+              },
+            },
+            orderBy: [{ student: { name: "asc" } }, { createdAt: "asc" }],
+          }),
+      )
+    : [];
+
   const advanceByStudent = new Map(
     advanceBalances.map((a) => [a.studentId, Number(a._sum.amount ?? 0)]),
   );
@@ -180,6 +219,7 @@ export default async function FeesPage(props: {
       students={JSON.parse(JSON.stringify(studentsWithAdvance))}
       recentCharges={JSON.parse(JSON.stringify(recentCharges))}
       transactions={JSON.parse(JSON.stringify(transactions))}
+      concessions={JSON.parse(JSON.stringify(concessions))}
       school={JSON.parse(JSON.stringify(school))}
       canEdit={canEdit}
       canManageSetup={isAdmin(user.role)}

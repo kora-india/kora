@@ -293,7 +293,7 @@ export async function seedSchool(
       structureId: structure.id,
     },
   });
-  await prisma.studentFeeOverride.create({
+  const override = await prisma.studentFeeOverride.create({
     data: {
       studentId: s1.id,
       sessionId: session.id,
@@ -302,6 +302,7 @@ export async function seedSchool(
       remarks: label("Exempt"),
     },
   });
+  t.override = override.id;
 
   // An unpaid April bill with a late fee, and a paid May bill.
   const unpaid = await prisma.feeCharge.create({

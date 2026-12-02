@@ -292,47 +292,41 @@ export const TOUR_CONFIGS: Record<string, PageTourConfig> = {
   },
 
   "/fees": {
-    pageTitle: "Fee Management",
+    pageTitle: "Fees",
     steps: [
       {
-        title: "Complete Fee & Collection Engine",
+        title: "Fees in four tabs",
         description:
-          "Control all school finance workflows: student dues, automated billing, payment collection, and instant receipt generation.",
-        target: null,
-      },
-      {
-        title: "Fee Workflow Tabs",
-        description:
-          "Navigate between Fee Collection, Generate Monthly Bills, Class Assignments, and Fee Settings. Every payment is listed on the Ledger.",
+          "Collect payments, see the monthly bills, set what each class pays in the Fee Plan, and choose late fee and part-payment rules. Every payment is also listed on the Ledger.",
         target: safeTarget("tour-fees-tabs"),
         placement: "bottom",
       },
       {
-        title: "Student Dues & Collection Roster",
+        title: "Students who owe fees",
         description:
-          "Review pending dues per student, due dates, past receipts, and previous payment transactions.",
+          "Search for a student to see what they owe, month by month, and their past receipts.",
         target: safeTarget("tour-fees-collection-table"),
         placement: "top",
       },
       {
-        title: "Collect Fee & Issue Receipts",
+        title: "Collect a payment",
         description:
-          "Click 'Collect Fee' to record Cash, UPI, Card, or Cheque payments and instantly generate official printable fee receipts.",
+          "Record a payment by cash, UPI, card or cheque and print the receipt straight away.",
         target: safeTarget("tour-fees-collect-btn"),
         placement: "bottom",
       },
       {
-        title: "Automated Fee Generator",
+        title: "Monthly bills",
         description:
-          "Generate recurring fee invoices for an entire class or session in seconds based on assigned fee structures.",
-        target: safeTarget("tour-fees-generator-tab"),
+          "Bills are made automatically on the 1st of each month. Use Bills to bill a month early or a class that missed a run.",
+        target: safeTarget("tour-fees-bills-tab"),
         placement: "bottom",
       },
       {
-        title: "Fee Structures & Components",
+        title: "Fee Plan",
         description:
-          "Set up Tuition, Transport, Admission, and Examination fee components and assemble custom structures for each grade.",
-        target: safeTarget("tour-fees-settings-tab"),
+          "One table of what each class pays for each fee head, plus concessions for single students like sibling discounts.",
+        target: safeTarget("tour-fees-plan-tab"),
         placement: "bottom",
       },
     ],

@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useQueryTab } from "@/hooks/use-query-state";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Settings,
-  Users,
+  SlidersHorizontal,
+  Table2,
   IndianRupee,
   FileText,
   History,
@@ -13,9 +13,10 @@ import {
   Eye,
 } from "lucide-react";
 import { CollectionTab } from "./tabs/collection-tab";
-import { SetupTab } from "./tabs/setup-tab";
-import { AssignmentsTab } from "./tabs/assignments-tab";
+import { PlanTab, type ConcessionRow } from "./tabs/plan-tab";
+import { RulesTab } from "./tabs/rules-tab";
 import { GeneratorTab } from "./tabs/generator-tab";
+import { FeeSetupChecklist } from "./fee-setup-checklist";
 import { ImportBalancesDialog } from "./import-balances-dialog";
 import { ImportHistoryDialog } from "./import-history-dialog";
 
@@ -27,6 +28,8 @@ interface Props {
   students: any[];
   recentCharges: any[];
   transactions: any[];
+  /** The current academic year's concessions. */
+  concessions?: ConcessionRow[];
   school?: any;
   canEdit: boolean;
   /**
@@ -39,27 +42,26 @@ interface Props {
 export function FeesContent(props: Readonly<Props>) {
   const [activeTab, setActiveTab] = useQueryTab<string>({
     paramKey: "tab",
-    validTabs: ["collection", "generator", "assignments", "settings"],
-    defaultTab: "collection",
+    validTabs: ["collect", "bills", "plan", "rules"],
+    defaultTab: "collect",
   });
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const TABS = [
-    { id: "collection", label: "Fee Collection", icon: IndianRupee },
-    { id: "generator", label: "Generate Fees", icon: FileText },
-    { id: "assignments", label: "Class & Student Setup", icon: Users },
-    { id: "settings", label: "Fee Settings", icon: Settings },
+    { id: "collect", label: "Collect", icon: IndianRupee },
+    { id: "bills", label: "Bills", icon: FileText },
+    { id: "plan", label: "Fee Plan", icon: Table2 },
+    { id: "rules", label: "Rules", icon: SlidersHorizontal },
   ];
 
   return (
     <div className="p-6 space-y-6 w-full">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Fee Management</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Fees</h1>
           <p className="text-muted-foreground mt-1">
-            Complete financial control for academic sessions, fee structures,
-            and collections.
+            Collect fees, make monthly bills and set what each class pays.
           </p>
         </div>
         {props.canManageSetup && (
@@ -84,24 +86,31 @@ export function FeesContent(props: Readonly<Props>) {
         )}
       </div>
 
+      {props.canManageSetup && (
+        <FeeSetupChecklist
+          sessions={props.sessions}
+          components={props.components}
+          structures={props.structures}
+          classes={props.classes}
+          students={props.students}
+          concessionCount={props.concessions?.length ?? 0}
+          lateFeeOn={Boolean(props.school?.lateFeeEnabled)}
+          onOpenTab={setActiveTab}
+        />
+      )}
+
       <div
         id="tour-fees-tabs"
-        className="flex space-x-1 p-1 bg-muted/50 rounded-xl w-fit border shadow-sm"
+        className="flex max-w-full space-x-1 overflow-x-auto p-1 bg-muted/50 rounded-xl w-fit border shadow-sm"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
-              id={
-                tab.id === "generator"
-                  ? "tour-fees-generator-tab"
-                  : tab.id === "settings"
-                    ? "tour-fees-settings-tab"
-                    : undefined
-              }
+              id={`tour-fees-${tab.id}-tab`}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors z-10 ${
+              className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 text-sm font-medium rounded-lg transition-colors z-10 ${
                 isActive
                   ? "text-violet-700 dark:text-violet-300"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -130,7 +139,7 @@ export function FeesContent(props: Readonly<Props>) {
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
           >
-            {activeTab !== "collection" && !props.canManageSetup && (
+            {activeTab !== "collect" && !props.canManageSetup && (
               <p
                 role="status"
                 className="mb-4 flex items-center gap-2 rounded-xl border bg-muted/40 p-3 text-sm text-muted-foreground"
@@ -139,24 +148,20 @@ export function FeesContent(props: Readonly<Props>) {
                 You can view this, but only a school admin can change it.
               </p>
             )}
-            {activeTab === "collection" && <CollectionTab {...props} />}
-            {activeTab === "generator" && (
+            {activeTab === "collect" && <CollectionTab {...props} />}
+            {activeTab === "bills" && (
               <GeneratorTab
                 {...props}
                 canEdit={Boolean(props.canManageSetup)}
               />
             )}
-            {activeTab === "assignments" && (
-              <AssignmentsTab
-                {...props}
-                canEdit={Boolean(props.canManageSetup)}
-              />
+            {activeTab === "plan" && (
+              <PlanTab {...props} canEdit={Boolean(props.canManageSetup)} />
             )}
-            {activeTab === "settings" && (
-              <SetupTab
-                {...props}
-                canEdit={Boolean(props.canManageSetup)}
+            {activeTab === "rules" && (
+              <RulesTab
                 school={props.school}
+                canEdit={Boolean(props.canManageSetup)}
               />
             )}
           </motion.div>

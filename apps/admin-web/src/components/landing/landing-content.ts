@@ -151,7 +151,7 @@ export const faqs = (plans: PlanCatalog) => [
   },
   {
     q: "Can I manage fees and print receipts?",
-    a: "Yes. Set up fee structures, generate each month's fees, collect payments with receipts, and keep track of late fees and advance payments.",
+    a: "Yes. Set class-wise fees, make each month's bills automatically, collect payments with receipts, and keep track of late fees and advance payments.",
   },
   {
     q: "Can we share notices and homework?",

@@ -12,14 +12,12 @@ import {
   AlertTriangle,
   History,
   CheckCircle2,
-  Clock,
   ArrowRight,
-  Receipt,
-  FileSpreadsheet,
   CheckSquare,
   Square,
   Search,
 } from "lucide-react";
+import Link from "next/link";
 import { FormField, inputCls } from "@/components/ui/form-field";
 import { formatCurrency } from "@schoolos/utils";
 import {
@@ -29,6 +27,24 @@ import {
   parsePeriodKey,
   toPeriodKey,
 } from "@/lib/fees/billing-period";
+import { calendarDateInTimeZone, resolveTimeZone } from "@/lib/fees/timezone";
+
+const STATUS_LABEL: Record<string, string> = {
+  PAID: "Paid",
+  PARTIAL: "Part paid",
+  PENDING: "Due",
+  OVERDUE: "Overdue",
+  WAIVED: "Waived",
+};
+
+/** The 1st of the month after today, in the school's time zone: "1 January 2027". */
+function nextFirstOfMonth(timeZone?: string | null) {
+  const [y, m] = calendarDateInTimeZone(resolveTimeZone(timeZone))
+    .split("-")
+    .map(Number);
+  const next = m === 12 ? toPeriodKey(y + 1, 1) : toPeriodKey(y, m + 1);
+  return `1 ${formatPeriodLabel(next)}`;
+}
 
 /** Default due date for a billing month: the 10th, as "YYYY-MM-DD". */
 const defaultDueDate = (periodKey: string) => `${periodKey}-10`;
@@ -41,6 +57,7 @@ interface GeneratorTabProps {
   structures?: any[];
   students?: any[];
   recentCharges?: any[];
+  school?: any;
   canEdit?: boolean;
 }
 
@@ -50,8 +67,10 @@ export function GeneratorTab({
   structures = [],
   students = [],
   recentCharges = [],
+  school,
   canEdit = false,
 }: Readonly<GeneratorTabProps>) {
+  const autoBilling = school?.autoFeeGeneration ?? true;
   const [loading, setLoading] = useState(false);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [classSearch, setClassSearch] = useState("");
@@ -227,14 +246,12 @@ export function GeneratorTab({
     if (!canEdit) return;
 
     if (selectedClassIds.length === 0) {
-      toast.error("Please select at least one class to generate fees");
+      toast.error("Choose at least one class");
       return;
     }
 
     if (!feeTitle.trim() || !dueDate || !parsePeriodKey(billingMonth)) {
-      toast.error(
-        "Please choose a billing month, a fee charge title and a payment due date",
-      );
+      toast.error("Choose a month, a bill title and a due date");
       return;
     }
 
@@ -246,15 +263,13 @@ export function GeneratorTab({
     }
 
     if (!activeSession) {
-      toast.error(
-        "No active academic session found. Set an active session first.",
-      );
+      toast.error("Set the current academic year in Settings first.");
       return;
     }
 
     if (classesWithPlan.length === 0) {
       toast.error(
-        "None of the selected classes have an assigned fee plan. Assign fee structures in Class & Student Setup first.",
+        "None of the chosen classes has fees set. Set them in Fee Plan first.",
       );
       return;
     }
@@ -277,19 +292,19 @@ export function GeneratorTab({
       const monthLabel = formatPeriodLabel(billingMonth);
       if (res.generatedCount && res.generatedCount > 0) {
         toast.success(
-          `Generated ${monthLabel} fees for ${res.generatedCount} students across ${classesWithPlan.length} classes.`,
+          `Made ${monthLabel} bills for ${res.generatedCount} students in ${classesWithPlan.length} ${classesWithPlan.length === 1 ? "class" : "classes"}.`,
         );
       } else {
-        toast.info(`No new ${monthLabel} fees were needed.`);
+        toast.info(`Every student already had a ${monthLabel} bill.`);
       }
       if (res.alreadyGeneratedCount && res.alreadyGeneratedCount > 0) {
         toast.info(
-          `${res.alreadyGeneratedCount} students already had ${monthLabel} fees and were skipped.`,
+          `${res.alreadyGeneratedCount} students already had a ${monthLabel} bill, so they were skipped.`,
         );
       }
       if (res.skippedOrErrors && res.skippedOrErrors.length > 0) {
         toast.warning(
-          `${res.skippedOrErrors.length} classes were skipped: ${res.skippedOrErrors
+          `${res.skippedOrErrors.length} ${res.skippedOrErrors.length === 1 ? "class was" : "classes were"} skipped: ${res.skippedOrErrors
             .map((e) => e.error)
             .join("; ")}`,
         );
@@ -299,23 +314,62 @@ export function GeneratorTab({
 
   return (
     <div className="space-y-8">
-      {/* ------------------------------------------------------------- */}
-      {/* 1. TOP SUMMARY STRIP                                          */}
-      {/* ------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Active Session */}
+      {/* How bills get made */}
+      <div
+        role="note"
+        className={`flex flex-col gap-3 rounded-xl border p-4 text-sm sm:flex-row sm:items-center sm:justify-between ${
+          autoBilling
+            ? "border-violet-200 bg-violet-50/60 dark:border-violet-900/60 dark:bg-violet-950/20"
+            : "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <Calendar
+            className={`mt-0.5 h-5 w-5 shrink-0 ${autoBilling ? "text-violet-600 dark:text-violet-400" : "text-amber-600"}`}
+            aria-hidden
+          />
+          {autoBilling ? (
+            <p>
+              <span className="font-semibold">
+                Bills are made automatically on the 1st of each month
+              </span>
+              , due on the 10th. Next: {nextFirstOfMonth(school?.timezone)}.
+              <span className="block text-muted-foreground">
+                Use this page only to bill a month early, or a class that missed
+                a run. Students already billed for a month are skipped, so
+                nobody is billed twice.
+              </span>
+            </p>
+          ) : (
+            <p>
+              <span className="font-semibold">Automatic bills are off</span>, so
+              make each month&apos;s bills here.
+            </p>
+          )}
+        </div>
+        {!autoBilling && (
+          <Link
+            href="/fees?tab=rules"
+            className="inline-flex h-9 shrink-0 items-center rounded-lg border bg-background px-3 font-medium hover:bg-muted"
+          >
+            Turn on in Rules
+          </Link>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-card border rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Active Cycle
+              Academic year
             </p>
             <p className="text-lg font-bold text-foreground">
               {activeSession?.name || "None"}
             </p>
             <p className="text-[11px] text-muted-foreground">
               {activeSession?.isCurrent
-                ? "Current Active Session"
-                : "Fallback Session"}
+                ? "Current year"
+                : "No current year set"}
             </p>
           </div>
           <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400">
@@ -323,18 +377,16 @@ export function GeneratorTab({
           </div>
         </div>
 
-        {/* Classes Available */}
         <div className="bg-card border rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Eligible Classes
+              Classes
             </p>
             <p className="text-lg font-bold text-foreground">
-              {classes.length} Classes
+              {classes.length} {classes.length === 1 ? "class" : "classes"}
             </p>
             <p className="text-[11px] text-muted-foreground">
-              {Object.keys(structureByClass).length} with a structure for this
-              session
+              {Object.keys(structureByClass).length} with fees set
             </p>
           </div>
           <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
@@ -342,39 +394,18 @@ export function GeneratorTab({
           </div>
         </div>
 
-        {/* Active Enrolled Students */}
         <div className="bg-card border rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Total Enrolled
+              Students
             </p>
             <p className="text-lg font-bold text-foreground">
-              {students.length} Students
+              {students.length} {students.length === 1 ? "student" : "students"}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Across all registered grades
-            </p>
+            <p className="text-[11px] text-muted-foreground">In all classes</p>
           </div>
           <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
             <Users className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* Recent Charges Count */}
-        <div className="bg-card border rounded-2xl p-4 shadow-sm flex items-center justify-between">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Generated Records
-            </p>
-            <p className="text-lg font-bold text-foreground">
-              {recentCharges.length} Charges
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Logged in school ledger
-            </p>
-          </div>
-          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
-            <Receipt className="w-5 h-5" />
           </div>
         </div>
       </div>
@@ -392,18 +423,17 @@ export function GeneratorTab({
               </div>
               <div>
                 <h2 className="text-base font-bold text-foreground">
-                  Periodic Fee Generation Console
+                  Make bills for a month
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Batch-generate billing charges for student cohorts based on
-                  class fee plans.
+                  Bills every student in the chosen classes from the fee plan.
                 </p>
               </div>
             </div>
 
             <form onSubmit={handleGenerate} className="space-y-5">
               {/* Billing Month */}
-              <FormField label="Billing Month" required>
+              <FormField label="Month" required>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="month"
@@ -434,14 +464,14 @@ export function GeneratorTab({
                   </p>
                 )}
                 <p className="mt-1.5 text-[11px] text-muted-foreground">
-                  Students who already have fees for this month are skipped.
-                  Quarterly, half-yearly, yearly and one-time components are
-                  added only when they are due.
+                  Students already billed for this month are skipped. Fees
+                  charged every 3 or 6 months, yearly or once are added only
+                  when due.
                 </p>
               </FormField>
 
               {/* Title Input */}
-              <FormField label="Fee Charge Title" required>
+              <FormField label="Bill title" required>
                 <input
                   value={feeTitle}
                   onChange={(e) => {
@@ -458,8 +488,7 @@ export function GeneratorTab({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-semibold text-foreground">
-                    Target Classes / Grades{" "}
-                    <span className="text-destructive">*</span>
+                    Classes <span className="text-destructive">*</span>
                   </label>
                   <span className="text-[11px] font-medium text-muted-foreground">
                     {selectedClassIds.length} of {classes.length} selected
@@ -474,14 +503,14 @@ export function GeneratorTab({
                       onClick={selectAllClasses}
                       className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-muted/70 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer"
                     >
-                      Select All ({classes.length})
+                      All ({classes.length})
                     </button>
                     <button
                       type="button"
                       onClick={selectReadyOnly}
                       className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50 border border-emerald-200/60 dark:border-emerald-800/40 transition-colors cursor-pointer"
                     >
-                      Ready Only ({allReadyClasses.length})
+                      With fees set ({allReadyClasses.length})
                     </button>
                   </div>
                   {selectedClassIds.length > 0 && (
@@ -490,7 +519,7 @@ export function GeneratorTab({
                       onClick={clearSelection}
                       className="text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                     >
-                      Clear Selection
+                      Clear
                     </button>
                   )}
                 </div>
@@ -501,7 +530,7 @@ export function GeneratorTab({
                     <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <input
                       type="text"
-                      placeholder="Filter classes by name..."
+                      placeholder="Find a class"
                       value={classSearch}
                       onChange={(e) => setClassSearch(e.target.value)}
                       className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border bg-muted/20 focus:bg-background focus:outline-none focus:ring-1 focus:ring-violet-500 transition-all placeholder:text-muted-foreground/70"
@@ -548,11 +577,11 @@ export function GeneratorTab({
                             </span>
                             {hasPlan ? (
                               <span className="inline-flex items-center text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                Ready
+                                Fees set
                               </span>
                             ) : (
                               <span className="inline-flex items-center text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                                No Plan
+                                No fees set
                               </span>
                             )}
                           </div>
@@ -574,23 +603,20 @@ export function GeneratorTab({
                 <div className="p-4 rounded-xl border bg-muted/30 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-foreground">
-                      Cohort Inspection Pre-Flight
+                      Before you make the bills
                     </span>
                     {classesWithoutPlan.length === 0 ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                        <CheckCircle2 className="w-3 h-3" /> All{" "}
-                        {selectedClassIds.length} Classes Ready
+                        <CheckCircle2 className="w-3 h-3" /> All have fees set
                       </span>
                     ) : classesWithPlan.length > 0 ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                         <AlertTriangle className="w-3 h-3" />{" "}
-                        {classesWithPlan.length} Ready,{" "}
-                        {classesWithoutPlan.length} Missing Plan
+                        {classesWithoutPlan.length} without fees
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                        <AlertTriangle className="w-3 h-3" /> Missing Fee
-                        Structures
+                        <AlertTriangle className="w-3 h-3" /> No fees set
                       </span>
                     )}
                   </div>
@@ -598,25 +624,24 @@ export function GeneratorTab({
                   <div className="grid grid-cols-3 gap-2 text-xs pt-1 border-t">
                     <div>
                       <p className="text-muted-foreground text-[11px]">
-                        Target Scope
+                        Classes
                       </p>
                       <p className="font-bold text-foreground">
-                        {selectedClassIds.length}{" "}
-                        {selectedClassIds.length === 1 ? "Class" : "Classes"} (
-                        {classesWithPlan.length} ready)
+                        {classesWithPlan.length} of {selectedClassIds.length} to
+                        bill
                       </p>
                     </div>
                     <div>
                       <p className="text-muted-foreground text-[11px]">
-                        Enrolled Students
+                        Students
                       </p>
                       <p className="font-bold text-foreground">
-                        {totalStudentsInSelection} Students
+                        {totalStudentsInSelection}
                       </p>
                     </div>
                     <div>
                       <p className="text-muted-foreground text-[11px]">
-                        Est. Total Batch
+                        Bills total (about)
                       </p>
                       <p className="font-bold text-emerald-600">
                         {formatCurrency(totalEstimatedBilling)}
@@ -626,32 +651,29 @@ export function GeneratorTab({
 
                   {classesWithoutPlan.length > 0 && (
                     <p className="text-xs text-amber-700 dark:text-amber-300 font-medium bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800/40">
-                      ⚠️ Note: The following{" "}
-                      {classesWithoutPlan.length === 1
-                        ? "class lacks"
-                        : "classes lack"}{" "}
-                      an assigned fee structure and will be skipped during
-                      generation:{" "}
                       <span className="font-bold">
                         {classesWithoutPlan.map((c: any) => c.name).join(", ")}
-                      </span>
-                      . You can assign fee structures in the Class &amp; Student
-                      Setup tab.
+                      </span>{" "}
+                      {classesWithoutPlan.length === 1 ? "has" : "have"} no fees
+                      set and will be skipped. Set their fees in{" "}
+                      <Link href="/fees?tab=plan" className="underline">
+                        Fee Plan
+                      </Link>
+                      .
                     </p>
                   )}
 
                   {classesWithPlan.length === 0 && (
                     <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
-                      ⚠️ You cannot generate fees until at least one selected
-                      class has an assigned Fee Structure in Class &amp; Student
-                      Setup.
+                      None of the chosen classes has fees set. Set them in Fee
+                      Plan first.
                     </p>
                   )}
                 </div>
               )}
 
               {/* Due Date Picker */}
-              <FormField label="Payment Due Date" required>
+              <FormField label="Due date" required>
                 <input
                   type="date"
                   value={dueDate}
@@ -680,18 +702,18 @@ export function GeneratorTab({
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>
-                      Processing Batch Generation ({classesWithPlan.length}{" "}
-                      Classes)...
+                      Making bills for {classesWithPlan.length}{" "}
+                      {classesWithPlan.length === 1 ? "class" : "classes"}…
                     </span>
                   </>
                 ) : selectedClassIds.length === 0 ? (
-                  <span>Select Target Classes to Generate Fees</span>
+                  <span>Choose classes to bill</span>
                 ) : (
                   <>
                     <span>
-                      Generate Fee Charges for {classesWithPlan.length}{" "}
-                      {classesWithPlan.length === 1 ? "Class" : "Classes"} (
-                      {totalStudentsInSelection} Students)
+                      Make bills for {classesWithPlan.length}{" "}
+                      {classesWithPlan.length === 1 ? "class" : "classes"} (
+                      {totalStudentsInSelection} students)
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </>
@@ -711,43 +733,36 @@ export function GeneratorTab({
               </div>
               <div>
                 <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                  Automated Engine Rules
+                  How bills are worked out
                 </h3>
-                <p className="text-[11px] text-muted-foreground">
-                  What happens during generation
-                </p>
               </div>
             </div>
 
             <div className="space-y-3 text-xs">
               <div className="p-2.5 rounded-xl bg-muted/40 border space-y-1">
                 <p className="font-bold text-foreground">
-                  1. Auto Advance Deductions
+                  Fees from the fee plan
                 </p>
                 <p className="text-muted-foreground text-[11px] leading-relaxed">
-                  If any student has an existing positive balance in their
-                  Advance Ledger, the engine automatically settles it against
-                  new dues and reduces the payable amount.
+                  Each student is billed their class&apos;s fees, with any
+                  concession of theirs applied.
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-muted/40 border space-y-1">
                 <p className="font-bold text-foreground">
-                  2. Concessions &amp; Exemptions
+                  Advance payments used first
                 </p>
                 <p className="text-muted-foreground text-[11px] leading-relaxed">
-                  Individual student overrides (scholarships, staff wards,
-                  component waivers) are respected and billed accordingly.
+                  Money a parent paid in advance is taken off the new bill.
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-muted/40 border space-y-1">
-                <p className="font-bold text-foreground">
-                  3. Active Transport Integration
-                </p>
+                <p className="font-bold text-foreground">Bus fares added</p>
                 <p className="text-muted-foreground text-[11px] leading-relaxed">
-                  Students enrolled in active bus routes have their transport
-                  stop fare appended automatically as optional dues.
+                  Students on a bus route have their stop fare from Transport
+                  added.
                 </p>
               </div>
             </div>
@@ -759,7 +774,7 @@ export function GeneratorTab({
               <div className="flex items-center gap-2">
                 <History className="w-4 h-4 text-violet-600" />
                 <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                  Recent Fee Batches
+                  Recent bills
                 </h3>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
@@ -783,7 +798,7 @@ export function GeneratorTab({
                         {charge.title}
                       </p>
                       <p className="text-muted-foreground text-[11px]">
-                        Student: {charge.student?.name || "Student"} • Due:{" "}
+                        {charge.student?.name || "Student"} · due{" "}
                         {new Date(charge.dueDate).toLocaleDateString("en-IN", {
                           day: "numeric",
                           month: "short",
@@ -804,7 +819,7 @@ export function GeneratorTab({
                               : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
                         }`}
                       >
-                        {charge.status}
+                        {STATUS_LABEL[charge.status] ?? charge.status}
                       </span>
                     </div>
                   </div>
@@ -814,7 +829,7 @@ export function GeneratorTab({
               {recentCharges.length === 0 && (
                 <div className="text-center py-8 border border-dashed rounded-xl bg-muted/10">
                   <p className="text-xs text-muted-foreground">
-                    No recent fee charges generated yet.
+                    No bills made yet.
                   </p>
                 </div>
               )}

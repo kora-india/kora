@@ -26,8 +26,8 @@ const roundMoney = (n: number) => Math.round(n * 100) / 100;
 export const HISTORY_TEMPLATE_INSTRUCTIONS = [
   "How to fill this file",
   "",
-  "There is one row for each student, and a group of columns for each month. Fees are filled in from your fee structure.",
-  "1. Fees: the month's total bill. Lower it if there was a discount. Anything above your fee structure goes under Other Fees. Clear it for a month that was never billed.",
+  "There is one row for each student, and a group of columns for each month. Fees are filled in from your fee plan.",
+  "1. Fees: the month's total bill. Lower it if there was a discount. Anything above your fee plan goes under Other Fees. Clear it for a month that was never billed.",
   "2. Late Fee: the late fee charged that month. Type 0 if there was none.",
   "3. Paid: what was paid for that month. Leave it blank if nothing was paid.",
   "4. Paid On: the date it was paid, as DD/MM/YYYY.",

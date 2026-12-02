@@ -149,7 +149,7 @@ describe("ImportHistoryDialog", () => {
     mocks.getFeeHistorySetup.mockResolvedValue({ ...setup, session: null });
     renderDialog();
     expect(
-      await screen.findByText(/Set a current academic session/),
+      await screen.findByText(/Set the current academic year in Settings/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Download Template")).not.toBeInTheDocument();
   });
@@ -508,7 +508,7 @@ describe("ImportHistoryDialog", () => {
       renderWithStudents();
 
       expect(
-        await screen.findByText(/Add your fee heads in Fee Settings first/),
+        await screen.findByText(/Add your fee heads in Fees → Fee Plan first/),
       ).toBeInTheDocument();
     });
 

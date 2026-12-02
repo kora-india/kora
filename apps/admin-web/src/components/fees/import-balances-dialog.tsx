@@ -228,7 +228,7 @@ export function ImportBalancesDialog({
 
   const notReady = setup
     ? !setup.session
-      ? "Set a current academic session in Fee Settings first."
+      ? "Set the current academic year in Settings → Academic Years first."
       : setup.studentCount === 0
         ? "Add your students first, then import their balances."
         : ""

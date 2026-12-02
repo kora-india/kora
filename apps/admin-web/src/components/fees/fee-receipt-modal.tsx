@@ -511,7 +511,7 @@ export function receiptPrintHtml(receiptData: FeeReceiptData): string {
             receiptData.items && receiptData.items.length > 0
               ? `
           <div class="component-grid-wrapper">
-            <div class="section-title">3. Fee Structure Breakdown (Monthly Components)</div>
+            <div class="section-title">3. Fee Breakdown</div>
             <table class="styled-table" style="margin-bottom: 4px;">
               <thead>
                 <tr>
@@ -995,7 +995,7 @@ export function FeeReceiptModal({
             {receiptData.items && receiptData.items.length > 0 && (
               <div className="mt-3">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                  3. Fee Structure Breakdown (Monthly Components)
+                  3. Fee Breakdown
                 </p>
                 <div className="border border-neutral-300 rounded overflow-hidden">
                   <table className="w-full text-xs">

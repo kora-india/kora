@@ -42,6 +42,7 @@ import {
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteStudent, getStudentDetails } from "@/lib/actions/students";
 import { StudentPerformanceTab } from "./student-performance-tab";
+import { StudentFeePlanPanel } from "./student-fee-plan";
 import { ReportCardModal } from "@/components/exams/report-card-modal";
 import { getStudentReportCard } from "@/lib/actions/exams";
 import {
@@ -1483,6 +1484,18 @@ export function StudentsContent({
                               No recent transactions found.
                             </p>
                           )}
+                        </div>
+                      ),
+                    },
+                    {
+                      key: "fee-plan",
+                      label: "Fee Plan",
+                      children: (
+                        <div className="max-h-[65vh] overflow-y-auto pr-1">
+                          <StudentFeePlanPanel
+                            student={detailsModal.student}
+                            canEdit={canWaiveFees}
+                          />
                         </div>
                       ),
                     },

@@ -88,6 +88,7 @@ export async function createAcademicSession(data: {
     await invalidateCache(`cache:${user.schoolId}:dashboard`);
     revalidatePath("/fees");
     revalidatePath("/dashboard");
+    revalidatePath("/settings/academic-years");
     await logActivity(user, {
       action: "session.create",
       module: "fees",
@@ -137,7 +138,7 @@ export async function createFeeComponent(data: {
       entityType: "FeeComponent",
       entityId: component.id,
     });
-    return { success: true };
+    return { success: true, id: component.id };
   } catch (e: any) {
     return { error: actionErrorMessage(e) };
   }
@@ -405,6 +406,7 @@ export async function updateAcademicSession(
     revalidatePath("/fees");
     revalidatePath("/dashboard");
     revalidatePath("/transport");
+    revalidatePath("/settings/academic-years");
     await logActivity(user, {
       action: "session.update",
       module: "fees",

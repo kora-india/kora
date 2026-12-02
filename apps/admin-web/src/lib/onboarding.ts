@@ -170,9 +170,9 @@ export async function seedInitialSchoolData(
   const feeStructure = await tx.feeStructure.create({
     data: {
       schoolId,
-      name: "Primary Fee Structure",
+      name: "Standard fees",
       description:
-        "Standard starter structure with Tuition, Admission, Annual, Exam, and Lab fees.",
+        "Starter fees for every class: Tuition, Admission, Annual, Exam and Lab fees.",
       sessionId: session.id,
       status: "ACTIVE",
       items: {

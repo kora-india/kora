@@ -62,13 +62,13 @@ export function AddStudentsPanel({
       label: "Fee heads",
       value: `${setup.feeHeadCount} ${setup.feeHeadCount === 1 ? "fee head" : "fee heads"}`,
       done: setup.feeHeadCount > 0,
-      href: "/fees?tab=settings",
+      href: "/fees?tab=plan",
     },
     {
       label: "Late fee",
       value: setup.lateFeeRule ?? "Not set",
       done: Boolean(setup.lateFeeRule),
-      href: "/fees?tab=settings",
+      href: "/fees?tab=rules",
     },
   ];
 

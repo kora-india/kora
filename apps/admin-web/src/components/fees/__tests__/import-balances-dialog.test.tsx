@@ -108,7 +108,7 @@ describe("ImportBalancesDialog", () => {
     renderDialog();
 
     expect(
-      await screen.findByText(/Set a current academic session/),
+      await screen.findByText(/Set the current academic year in Settings/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Download Template")).not.toBeInTheDocument();
   });

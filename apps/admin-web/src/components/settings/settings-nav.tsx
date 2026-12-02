@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Bell, Server, ShieldCheck, UserRound } from "lucide-react";
+import {
+  Building2,
+  Bell,
+  CalendarRange,
+  Server,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import { cn } from "@schoolos/utils";
 import { UserRole } from "@schoolos/types";
 
@@ -21,6 +28,11 @@ const SCHOOL_NAV_ITEMS = [
 
 const SCHOOL_ADMIN_NAV_ITEMS = [
   SCHOOL_NAV_ITEMS[0],
+  {
+    label: "Academic Years",
+    href: "/settings/academic-years",
+    icon: CalendarRange,
+  },
   { label: "Team & Access", href: "/settings/team", icon: ShieldCheck },
   SCHOOL_NAV_ITEMS[1],
 ];
@@ -30,7 +42,8 @@ const SUPER_ADMIN_NAV_ITEMS = [
   { label: "Account", href: "/settings/account", icon: UserRound },
 ];
 
-// Team & Access is the school admin's: teachers and accountants don't see it.
+// Academic years and Team & Access are the school admin's: teachers and
+// accountants don't see them.
 function navItemsFor(role: UserRole) {
   if (role === UserRole.SUPER_ADMIN) return SUPER_ADMIN_NAV_ITEMS;
   if (role === UserRole.SCHOOL_ADMIN) return SCHOOL_ADMIN_NAV_ITEMS;
