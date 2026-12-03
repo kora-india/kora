@@ -2,13 +2,13 @@
 
 ## Stack
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend / API | Next.js 15 (App Router) on **Vercel** |
-| Database | PostgreSQL on **Neon** or **Supabase** |
-| Auth | NextAuth v5 (JWT, credentials) |
-| ORM | Prisma 5 |
-| Monorepo | Turborepo + pnpm |
+| Layer          | Technology                             |
+| -------------- | -------------------------------------- |
+| Frontend / API | Next.js 15 (App Router) on **Vercel**  |
+| Database       | PostgreSQL on **Neon** or **Supabase** |
+| Auth           | NextAuth v5 (JWT, credentials)         |
+| ORM            | Prisma 5                               |
+| Monorepo       | Turborepo + pnpm                       |
 
 ---
 
@@ -28,12 +28,13 @@ Copy the example and fill in real values:
 cp .env.example .env
 ```
 
-| Variable | Required | Notes |
-|----------|----------|-------|
-| `DATABASE_URL` | ✅ | Full PostgreSQL connection string. Add `?sslmode=require` for Neon/Supabase |
-| `NEXTAUTH_SECRET` | ✅ | `openssl rand -base64 32` |
-| `NEXTAUTH_URL` | ✅ | Your production URL, e.g. `https://schoolos.vercel.app` |
-| `NEXT_PUBLIC_APP_URL` | ✅ | Same as `NEXTAUTH_URL` |
+| Variable              | Required | Notes                                                                                                  |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`        | ✅       | Full PostgreSQL connection string. Add `?sslmode=require` for Neon/Supabase                            |
+| `NEXTAUTH_SECRET`     | ✅       | `openssl rand -base64 32`                                                                              |
+| `NEXTAUTH_URL`        | ✅       | Your production URL, e.g. `https://schoolos.vercel.app`                                                |
+| `NEXT_PUBLIC_APP_URL` | ✅       | Same as `NEXTAUTH_URL`                                                                                 |
+| `CRON_SECRET`         | ✅       | `openssl rand -hex 32`. The scheduled jobs refuse to run without it; Vercel sends it to them by itself |
 
 ---
 
@@ -57,7 +58,6 @@ pnpm db:migrate
 # Seed demo data
 pnpm db:seed
 ```
-
 
 ### Multi-Region Backup & Disaster Recovery (DR)
 
@@ -99,12 +99,25 @@ Set environment variables in the Vercel dashboard under **Project → Settings �
 
 ### Vercel Build Settings
 
-| Setting | Value |
-|---------|-------|
-| Framework | Next.js |
-| Root Directory | `apps/admin-web` |
-| Build Command | `cd ../.. && pnpm build --filter=@schoolos/admin-web` |
-| Install Command | `pnpm install` |
+| Setting         | Value                                                 |
+| --------------- | ----------------------------------------------------- |
+| Framework       | Next.js                                               |
+| Root Directory  | `apps/admin-web`                                      |
+| Build Command   | `cd ../.. && pnpm build --filter=@schoolos/admin-web` |
+| Install Command | `pnpm install`                                        |
+
+### Scheduled jobs (crons)
+
+The jobs are listed in `apps/admin-web/vercel.json`. Vercel reads `vercel.json`
+from the project's Root Directory, so a copy at the repo root is ignored.
+
+| Job                         | When (UTC)                       | What it does                                                   |
+| --------------------------- | -------------------------------- | -------------------------------------------------------------- |
+| `/api/cron/generate-fees`   | 00:00 on the 1st–5th (05:30 IST) | Makes each month's bills; the later days catch anything missed |
+| `/api/cron/apply-late-fees` | 02:00 daily (07:30 IST)          | Adds late fees to overdue bills                                |
+
+After deploying, check **Settings → Cron Jobs** (or Observability → Schedules)
+lists both. Each run's log shows under the job.
 
 ---
 
@@ -131,6 +144,7 @@ curl https://your-domain.com/api/health
 ```
 
 Expected health check response:
+
 ```json
 {
   "status": "ok",
@@ -154,12 +168,12 @@ Expected health check response:
 
 ## 8. Demo Credentials (after seed)
 
-| Role | Email | Password |
-|------|-------|----------|
-| Super Admin | super@schoolos.com | admin123 |
-| School Admin | admin@dps.edu.in | admin123 |
-| Teacher | priya@dps.edu.in | teacher123 |
-| Accountant | accounts@dps.edu.in | accounts123 |
+| Role         | Email               | Password    |
+| ------------ | ------------------- | ----------- |
+| Super Admin  | super@schoolos.com  | admin123    |
+| School Admin | admin@dps.edu.in    | admin123    |
+| Teacher      | priya@dps.edu.in    | teacher123  |
+| Accountant   | accounts@dps.edu.in | accounts123 |
 
 ---
 
@@ -176,10 +190,10 @@ pnpm seed
 
 ## 10. Common Issues
 
-| Issue | Fix |
-|-------|-----|
-| `NEXTAUTH_URL` mismatch | Must exactly match your deployment URL including protocol |
-| Prisma client not generated | Run `pnpm db:generate` before build |
-| Build fails in monorepo | Ensure `Root Directory` is set to `apps/admin-web` in Vercel |
-| Database SSL error | Add `?sslmode=require` to `DATABASE_URL` |
-| `NEXTAUTH_SECRET` too short | Must be at least 32 characters |
+| Issue                       | Fix                                                          |
+| --------------------------- | ------------------------------------------------------------ |
+| `NEXTAUTH_URL` mismatch     | Must exactly match your deployment URL including protocol    |
+| Prisma client not generated | Run `pnpm db:generate` before build                          |
+| Build fails in monorepo     | Ensure `Root Directory` is set to `apps/admin-web` in Vercel |
+| Database SSL error          | Add `?sslmode=require` to `DATABASE_URL`                     |
+| `NEXTAUTH_SECRET` too short | Must be at least 32 characters                               |
