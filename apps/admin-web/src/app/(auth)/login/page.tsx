@@ -10,6 +10,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Eye, EyeOff } from "lucide-react";
+import {
+  GoogleSignInButton,
+  authErrorMessage,
+  useAuthError,
+} from "@/components/auth/google-sign-in";
 
 const LoginSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -21,6 +26,8 @@ type LoginInput = z.infer<typeof LoginSchema>;
 export default function LoginPage() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
+  // Why a Google sign-in was refused, when it was.
+  const errorMessage = authErrorMessage(useAuthError());
 
   const {
     register,
@@ -36,6 +43,9 @@ export default function LoginPage() {
         email: data.email,
         password: data.password,
         redirect: false,
+        // Its own destination: otherwise the result is read from this page's
+        // address, and an old ?error= there reads as a failed sign-in.
+        callbackUrl: "/dashboard",
       });
 
       if (result?.error) {
@@ -131,6 +141,19 @@ export default function LoginPage() {
             <p className="text-muted-foreground text-sm">
               Sign in to your school dashboard
             </p>
+          </div>
+
+          {errorMessage && (
+            <p
+              role="alert"
+              className="mb-5 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {errorMessage}
+            </p>
+          )}
+
+          <div className="mb-4">
+            <GoogleSignInButton callbackUrl="/dashboard" />
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

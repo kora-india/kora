@@ -1,9 +1,50 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@schoolos/types";
 import type { SessionUser } from "@schoolos/types";
 import type { NextAuthConfig } from "next-auth";
+import { recordAuthEvent } from "./events";
+import { handleGoogleSignIn } from "./google";
+
+/** Google sign-in is on when the server has its OAuth keys. */
+export const googleSignInEnabled = Boolean(
+  process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET,
+);
+
+/**
+ * Set by the sign-up page before it sends someone to Google: only then may a
+ * new email become an account. Cookies are per site, so the teacher app
+ * never creates accounts.
+ */
+export const GOOGLE_SIGNUP_COOKIE = "kora_google_signup";
+
+/** Where the person stands, for the activity log. */
+async function requestInfo() {
+  try {
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    return {
+      ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+      userAgent: h.get("user-agent"),
+    };
+  } catch {
+    return { ip: null, userAgent: null };
+  }
+}
+
+async function takeSignUpCookie() {
+  try {
+    const { cookies } = await import("next/headers");
+    const jar = await cookies();
+    const wanted = jar.get(GOOGLE_SIGNUP_COOKIE)?.value === "1";
+    if (wanted) jar.delete(GOOGLE_SIGNUP_COOKIE);
+    return wanted;
+  } catch {
+    return false;
+  }
+}
 
 declare module "next-auth" {
   interface Session {
@@ -31,43 +72,6 @@ function checkRateLimit(
   }
   entry.count += 1;
   return true;
-}
-
-/**
- * Adds a sign-in event to the school's activity log (apps/admin-web
- * lib/activity.ts writes the rest). Never throws, so it can't block a login.
- */
-async function recordAuthEvent(
-  user: {
-    id: string;
-    name?: string | null;
-    role: string;
-    schoolId: string | null;
-  },
-  action: string,
-  summary: string,
-  request?: { ip: string | null; userAgent: string | null },
-) {
-  try {
-    const { prisma } = await import("@schoolos/db");
-    await prisma.activityLog.create({
-      data: {
-        schoolId: user.schoolId,
-        actorId: user.id,
-        actorName: user.name || "Unknown",
-        actorRole: user.role,
-        action,
-        module: "auth",
-        summary,
-        entityType: "User",
-        entityId: user.id,
-        ip: request?.ip ?? null,
-        userAgent: request?.userAgent?.slice(0, 300) ?? null,
-      },
-    });
-  } catch (e) {
-    console.error("Activity log write failed", action, String(e));
-  }
 }
 
 export const authConfig: NextAuthConfig = {
@@ -162,9 +166,51 @@ export const authConfig: NextAuthConfig = {
         };
       },
     }),
+    ...(googleSignInEnabled
+      ? [
+          Google({
+            clientId: process.env.AUTH_GOOGLE_ID,
+            clientSecret: process.env.AUTH_GOOGLE_SECRET,
+            // Let people with several Google accounts pick the school one.
+            authorization: { params: { prompt: "select_account" } },
+          }),
+        ]
+      : []),
   ],
   callbacks: {
-    async jwt({ token, user, trigger }) {
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== "google") return true;
+      const result = await handleGoogleSignIn(profile as any, {
+        allowSignUp: await takeSignUpCookie(),
+        request: await requestInfo(),
+      });
+      if (!result.ok) return `/login?error=${result.problem}`;
+      // From here on the session is the Kora account's, not Google's.
+      Object.assign(user, result.user);
+      return true;
+    },
+    async jwt({ token, user, account, trigger }) {
+      if (user && account?.provider === "google") {
+        // The Kora account the signIn callback found or made for this email.
+        const { prisma } = await import("@schoolos/db");
+        const dbUser = await prisma.user.findUnique({
+          where: { email: String(user.email ?? "").toLowerCase() },
+          select: {
+            id: true,
+            name: true,
+            role: true,
+            schoolId: true,
+            mustChangePassword: true,
+          },
+        });
+        if (!dbUser) {
+          token.invalid = true;
+          delete token.id;
+          return token;
+        }
+        Object.assign(user, dbUser);
+        token.name = dbUser.name;
+      }
       if (user) {
         token.id = user.id as string;
         token.role = user.role;
@@ -272,3 +318,4 @@ export const authConfig: NextAuthConfig = {
 
 export const { handlers, auth, signIn, signOut } = NextAuth(authConfig);
 export { UserRole };
+export { handleGoogleSignIn, type GoogleSignInProblem } from "./google";

@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Image from "next/image";
 import { Eye, EyeOff } from "lucide-react";
+import {
+  GoogleSignInButton,
+  teacherAuthError,
+} from "@/components/auth/google-sign-in";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -17,6 +21,15 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Why sign-in was refused (Google, or a login this app isn't for).
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  useEffect(() => {
+    setErrorMessage(
+      teacherAuthError(
+        new URLSearchParams(window.location.search).get("error"),
+      ),
+    );
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,6 +38,9 @@ export default function LoginPage() {
       email,
       password,
       redirect: false,
+      // Its own destination: otherwise the result is read from this page's
+      // address, and an old ?error= there reads as a failed sign-in.
+      callbackUrl: "/",
     });
     setLoading(false);
     if (result?.error) {
@@ -51,6 +67,17 @@ export default function LoginPage() {
           <p className="text-muted-foreground text-sm mt-1">
             Sign in to your teacher account
           </p>
+        </div>
+        {errorMessage && (
+          <p
+            role="alert"
+            className="mb-4 rounded-2xl border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {errorMessage}
+          </p>
+        )}
+        <div className="mb-4">
+          <GoogleSignInButton />
         </div>
         <form
           onSubmit={handleSubmit}

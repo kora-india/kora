@@ -17,6 +17,10 @@
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "next": "15.5.18"
+  },
+  "peerDependencies": {
+    "next": ">=15"
   }
 }

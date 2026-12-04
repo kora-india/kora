@@ -36,6 +36,9 @@ export function LoginForm() {
         email: data.email,
         password: data.password,
         redirect: false,
+        // Its own destination: otherwise the result is read from this page's
+        // address, and an old ?error= there reads as a failed sign-in.
+        callbackUrl: "/dashboard",
       });
 
       if (result?.error) {

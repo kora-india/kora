@@ -34,6 +34,8 @@ cp .env.example .env
 | `NEXTAUTH_SECRET`     | ✅       | `openssl rand -base64 32`                                                                              |
 | `NEXTAUTH_URL`        | ✅       | Your production URL, e.g. `https://schoolos.vercel.app`                                                |
 | `NEXT_PUBLIC_APP_URL` | ✅       | Same as `NEXTAUTH_URL`                                                                                 |
+| `AUTH_GOOGLE_ID`      | –        | Google sign-in (see "Sign in with Google" below). Leave both unset to hide the button                  |
+| `AUTH_GOOGLE_SECRET`  | –        | The same OAuth client's secret                                                                         |
 | `CRON_SECRET`         | ✅       | `openssl rand -hex 32`. The scheduled jobs refuse to run without it; Vercel sends it to them by itself |
 
 ---
@@ -105,6 +107,38 @@ Set environment variables in the Vercel dashboard under **Project → Settings �
 | Root Directory  | `apps/admin-web`                                      |
 | Build Command   | `cd ../.. && pnpm build --filter=@schoolos/admin-web` |
 | Install Command | `pnpm install`                                        |
+
+### Sign in with Google
+
+Optional. With both keys set, the login pages show "Continue with Google" and
+the sign-up page shows "Sign up with Google".
+
+- An existing login (school admin, accountant, teacher) signs in with the
+  Google account of the same email, once Google has verified it.
+- The sign-up page makes a new school admin account, which goes on to school
+  setup. The teacher app never makes accounts.
+- A login still on a temporary password doesn't have to change it after a
+  Google sign-in: the temporary password simply stops working.
+- The platform super admin always signs in with a password.
+
+Set up once, in [Google Cloud Console](https://console.cloud.google.com/):
+
+1. **APIs & Services → OAuth consent screen**: app name "Kora", your support
+   email and your domain. Scopes: `openid`, `email` and `profile` only. Then
+   **Publish app**; while it's in testing, only listed test users can sign in.
+2. **Credentials → Create credentials → OAuth client ID → Web application.**
+   - Authorized JavaScript origins: `https://<admin domain>` and
+     `https://<teacher domain>`
+   - Authorized redirect URIs:
+     `https://<admin domain>/api/auth/callback/google` and
+     `https://<teacher domain>/api/auth/callback/google`
+   - For local testing, also `http://localhost:3000` and
+     `http://localhost:3000/api/auth/callback/google` (3001 for the teacher app).
+3. Put the client ID and secret into `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`
+   in **both** Vercel projects (admin and teacher), then redeploy.
+
+Google only returns to the addresses listed in step 2, so Google sign-in works
+on the production domains, not on Vercel preview URLs.
 
 ### Scheduled jobs (crons)
 

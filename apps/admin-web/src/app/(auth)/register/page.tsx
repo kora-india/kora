@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { GoogleSignInButton } from "@/components/auth/google-sign-in";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -120,6 +121,9 @@ export default function RegisterPage() {
         email: data.email,
         password: data.password,
         redirect: false,
+        // Its own destination: otherwise the result is read from this page's
+        // address, and an old ?error= there reads as a failed sign-in.
+        callbackUrl: "/setup",
       });
 
       if (signInResult?.error) {
@@ -191,6 +195,13 @@ export default function RegisterPage() {
               Join thousands of schools on Kora
             </p>
           </div>
+
+          {step === 1 && (
+            <div className="mb-4">
+              {/* A new school admin goes on to set the school up. */}
+              <GoogleSignInButton mode="signup" callbackUrl="/setup" />
+            </div>
+          )}
 
           {step === 1 ? (
             <form onSubmit={handleSubmit(onSendOtp)} className="space-y-4">
