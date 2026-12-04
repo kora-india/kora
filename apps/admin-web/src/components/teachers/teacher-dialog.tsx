@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useEffect, useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -42,6 +44,7 @@ export function TeacherDialog({
   teacher,
   classes,
 }: Readonly<Props>) {
+  const confirm = useConfirmAction();
   const router = useRouter();
   const isEdit = !!teacher;
   const [tempPassword, setTempPassword] = useState<string | null>(null);
@@ -107,6 +110,14 @@ export function TeacherDialog({
     };
 
     if (isEdit) {
+      const ok = await confirm({
+        title: `Save changes to ${teacher.name}?`,
+        description:
+          "Their details and the classes they teach are updated straight away.",
+        confirmLabel: "Save changes",
+        variant: "default",
+      });
+      if (!ok) return;
       const result = await updateTeacher(teacher.id, payload);
       if (result.error) {
         toast.error(result.error);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Bus, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { formatCurrency } from "@schoolos/utils";
-import { useConfirm } from "@/components/ui/use-confirm";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 import {
   getStudentFeePlan,
   removeConcession,
@@ -35,7 +35,7 @@ export function StudentFeePlanPanel({
   };
   canEdit?: boolean;
 }>) {
-  const { confirm, dialog: confirmDialog } = useConfirm();
+  const confirm = useConfirmAction();
   const [plan, setPlan] = useState<StudentFeePlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{
@@ -304,7 +304,6 @@ export function StudentFeePlanPanel({
           onSaved={load}
         />
       )}
-      {confirmDialog}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { Loader2, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -28,6 +30,7 @@ export function ChangePasswordForm({
   onChanged?: () => void;
 }>) {
   const { data: session } = useSession();
+  const confirm = useConfirmAction();
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
 
@@ -36,6 +39,14 @@ export function ChangePasswordForm({
   });
 
   const onSubmit = async (data: ChangePasswordInput) => {
+    const ok = await confirm({
+      title: "Change your password?",
+      description:
+        "You'll be signed out everywhere else, and need the new password to sign in from then on.",
+      confirmLabel: "Change password",
+      variant: "default",
+    });
+    if (!ok) return;
     const result = await changePassword(data);
     if (result.error) {
       toast.error(result.error);

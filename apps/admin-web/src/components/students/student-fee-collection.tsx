@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { paymentConfirmation } from "@/components/fees/payment-confirmation";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 import { formatCurrency } from "@schoolos/utils";
 import {
   allocatePayment,
@@ -67,6 +69,7 @@ export function StudentFeeCollection({
   const [remarks, setRemarks] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const confirm = useConfirmAction();
   const [waivingItemId, setWaivingItemId] = useState<string | null>(null);
   // One idempotency key per payment attempt; retries of the same submit reuse it.
   const paymentKeyRef = useRef(newPaymentKey());
@@ -481,24 +484,38 @@ export function StudentFeeCollection({
       return;
     }
 
+    // U11: the same rule the server enforces (lib/fees/collection).
+    const policyError = firstPolicyError(
+      monthList,
+      selectedMonths,
+      monthPayments,
+      feePolicyOf(student?.school),
+    );
+    if (policyError) {
+      toast.error(policyError);
+      return;
+    }
+    const ok = await confirm(
+      paymentConfirmation({
+        studentName: student.name,
+        total: totalPayment,
+        method: paymentMethod,
+        reference,
+        months: monthList
+          .filter(
+            (m: any) => selectedMonths[m.id] && Number(monthPayments[m.id]) > 0,
+          )
+          .map((m: any) => m.title),
+        advance: Number(generalAdvance) || 0,
+      }),
+    );
+    if (!ok) return;
+
     setIsSubmitting(true);
     const toastId = "payment-process";
     toast.loading("Processing payment transaction...", { id: toastId });
 
     try {
-      // U11: the same rule the server enforces (lib/fees/collection).
-      const policyError = firstPolicyError(
-        monthList,
-        selectedMonths,
-        monthPayments,
-        feePolicyOf(student?.school),
-      );
-      if (policyError) {
-        toast.error(policyError, { id: toastId });
-        setIsSubmitting(false);
-        return;
-      }
-
       // U10: months whose item split was chosen are sent item by item, so
       // the server records what the preview showed.
       const payload = buildPaymentPayload(

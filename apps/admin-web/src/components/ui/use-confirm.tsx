@@ -3,11 +3,13 @@
 import { useCallback, useRef, useState } from "react";
 import { ConfirmDialog } from "./confirm-dialog";
 
-interface ConfirmOptions {
+export interface ConfirmOptions {
   title: string;
   description: string;
   confirmLabel?: string;
   variant?: "danger" | "default";
+  /** What's about to happen, e.g. [{ label: "Amount", value: "₹3,300" }]. */
+  details?: { label: string; value: string }[];
 }
 
 /**
@@ -45,9 +47,10 @@ export function useConfirm() {
       description={options?.description ?? ""}
       confirmLabel={options?.confirmLabel}
       variant={options?.variant}
+      details={options?.details}
       onConfirm={async () => settle(true)}
     />
   );
 
-  return { confirm, dialog };
+  return { confirm, dialog, open: options !== null };
 }

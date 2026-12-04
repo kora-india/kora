@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import React, { useState, useEffect } from "react";
 import {
   Modal,
@@ -39,6 +41,7 @@ export function ConflictAuditModal({
   onResolved,
 }: ConflictAuditModalProps) {
   const [loading, setLoading] = useState(false);
+  const confirm = useConfirmAction();
   const [conflicts, setConflicts] = useState<any[]>([]);
 
   const loadConflicts = async () => {
@@ -60,6 +63,12 @@ export function ConflictAuditModal({
   }, [open]);
 
   const handleDeleteSlot = async (slotId: string) => {
+    const ok = await confirm({
+      title: "Remove this class from the timetable?",
+      description: "The period becomes free for that section and teacher.",
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
     try {
       await deleteTimetableSlot(slotId);
       message.success("Conflicting slot removed!");

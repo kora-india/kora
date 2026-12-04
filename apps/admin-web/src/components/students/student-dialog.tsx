@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useEffect, useState, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -93,6 +95,7 @@ export function StudentDialog({
     cleared: {},
   });
   const [extraErrors, setExtraErrors] = useState<Record<string, string>>({});
+  const confirm = useConfirmAction();
 
   const {
     register,
@@ -239,6 +242,15 @@ export function StudentDialog({
       return;
     }
     setExtraErrors({});
+    if (isEdit) {
+      const ok = await confirm({
+        title: `Save changes to ${student.name}?`,
+        description: "Their record is updated straight away.",
+        confirmLabel: "Save changes",
+        variant: "default",
+      });
+      if (!ok) return;
+    }
     const payload = { ...data, extraFields: checked.payload };
     const result = isEdit
       ? await updateStudent(student.id, payload)

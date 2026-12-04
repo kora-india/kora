@@ -28,6 +28,7 @@ import {
   toPeriodKey,
 } from "@/lib/fees/billing-period";
 import { calendarDateInTimeZone, resolveTimeZone } from "@/lib/fees/timezone";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 
 const STATUS_LABEL: Record<string, string> = {
   PAID: "Paid",
@@ -72,6 +73,7 @@ export function GeneratorTab({
 }: Readonly<GeneratorTabProps>) {
   const autoBilling = school?.autoFeeGeneration ?? true;
   const [loading, setLoading] = useState(false);
+  const confirm = useConfirmAction();
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [classSearch, setClassSearch] = useState("");
   const activeSession = sessions.find((s: any) => s.isCurrent) || sessions[0];
@@ -273,6 +275,38 @@ export function GeneratorTab({
       );
       return;
     }
+
+    const classNames = classesWithPlan.map((c: any) => c.name);
+    const ok = await confirm({
+      title: `Make ${formatPeriodLabel(billingMonth)} bills?`,
+      description:
+        "Every student in these classes gets a bill from the fee plan. Students already billed for this month are skipped.",
+      confirmLabel: "Make bills",
+      variant: "default",
+      details: [
+        {
+          label: "Classes",
+          value:
+            classNames.length > 4
+              ? `${classNames.slice(0, 4).join(", ")} and ${classNames.length - 4} more`
+              : classNames.join(", "),
+        },
+        { label: "Students", value: String(totalStudentsInSelection) },
+        {
+          label: "Bills total (about)",
+          value: formatCurrency(totalEstimatedBilling),
+        },
+        {
+          label: "Due",
+          value: new Date(`${dueDate}T00:00:00`).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }),
+        },
+      ],
+    });
+    if (!ok) return;
 
     setLoading(true);
     // Send the ready classes with plans to be billed

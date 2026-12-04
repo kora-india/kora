@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
@@ -110,6 +112,7 @@ export function StaffDialog({
     }
   }, [staff, open]);
 
+  const confirm = useConfirmAction();
   const hasLogin = Boolean(staff?.userId);
   const offersLogin =
     canManageLogins && !hasLogin && isAccountant(formData.occupation);
@@ -135,6 +138,15 @@ export function StaffDialog({
       return;
     }
 
+    if (staff) {
+      const ok = await confirm({
+        title: `Save changes to ${staff.name}?`,
+        description: "Their details are updated straight away.",
+        confirmLabel: "Save changes",
+        variant: "default",
+      });
+      if (!ok) return;
+    }
     setLoading(true);
     const toastId = toast.loading(
       staff ? "Updating staff details..." : "Adding staff member...",

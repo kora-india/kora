@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmSignOut } from "@/components/auth/sign-out";
+
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -18,7 +20,6 @@ import {
   Compass,
   Menu,
 } from "lucide-react";
-import { signOut } from "next-auth/react";
 import { cn } from "@schoolos/utils";
 import type { SessionUser } from "@schoolos/types";
 import type { SubscriptionEvaluation } from "@/lib/subscription";
@@ -43,6 +44,7 @@ export function Topbar({
   planName,
 }: TopbarProps) {
   const colorMode = useColorMode();
+  const signOutNow = useConfirmSignOut();
   const { startTour, pageTitle } = useTour();
   const [menuOpen, setMenuOpen] = useState(false);
   const mobileNav = useMobileNav();
@@ -198,7 +200,7 @@ export function Topbar({
             </div>
           </button>
           <button
-            onClick={() => signOut({ callbackUrl: "/login" })}
+            onClick={signOutNow}
             className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-destructive"
             title="Sign out"
           >

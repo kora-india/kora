@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -126,6 +128,7 @@ export function AttendanceContent({
   const [savedCount, setSavedCount] = useState(0);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [saving, setSaving] = useState(false);
+  const confirm = useConfirmAction();
   const [importOpen, setImportOpen] = useState(false);
 
   const isTeacher = userRole === "TEACHER";
@@ -229,6 +232,41 @@ export function AttendanceContent({
       );
       return;
     }
+    const count = (status: string) =>
+      students.filter((s) => attendance[s.id] === status).length;
+    const sectionLabel =
+      `${classes.find((c) => c.id === selectedClassId)?.name ?? ""} ${
+        sections.find((s) => s.id === selectedSectionId)?.name ?? ""
+      }`.trim();
+    const ok = await confirm({
+      title: `Save attendance for ${sectionLabel}?`,
+      description:
+        "It replaces anything already saved for this section and day.",
+      confirmLabel: "Save attendance",
+      variant: "default",
+      details: [
+        {
+          label: "Date",
+          value: new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
+            "en-IN",
+            {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            },
+          ),
+        },
+        { label: "Present", value: String(count("PRESENT")) },
+        { label: "Absent", value: String(count("ABSENT")) },
+        ...(count("LATE")
+          ? [{ label: "Late", value: String(count("LATE")) }]
+          : []),
+        ...(count("EXCUSED")
+          ? [{ label: "Excused", value: String(count("EXCUSED")) }]
+          : []),
+      ],
+    });
+    if (!ok) return;
     setSaving(true);
     const records = students.map((s) => ({
       studentId: s.id,

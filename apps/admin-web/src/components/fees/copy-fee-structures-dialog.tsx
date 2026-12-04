@@ -8,6 +8,7 @@ import { formatCurrency } from "@schoolos/utils";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField, inputCls, selectCls } from "@/components/ui/form-field";
 import { copyFeeStructures } from "@/lib/actions/fee-settings";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 
 interface Session {
   id: string;
@@ -50,6 +51,7 @@ export function CopyFeeStructuresDialog({
   defaultToSessionId?: string;
 }>) {
   const router = useRouter();
+  const confirm = useConfirmAction();
   const byStart = useMemo(
     () =>
       [...sessions].sort(
@@ -115,6 +117,28 @@ export function CopyFeeStructuresDialog({
     sessions.find((s) => s.id === id)?.name ?? "";
 
   const submit = async () => {
+    const ok = await confirm({
+      title: `Copy ${sessionName(fromId)}'s fees to ${sessionName(toId)}?`,
+      description:
+        "Classes that already have fees in that year are left as they are.",
+      confirmLabel: "Copy fees",
+      variant: "default",
+      details: [
+        { label: "Fee lists", value: String(toCopy.length) },
+        {
+          label: "Change",
+          value:
+            pct === 0
+              ? "Same amounts"
+              : `${pct > 0 ? "+" : ""}${pct}%, rounded to ₹${roundTo}`,
+        },
+        {
+          label: "Student concessions",
+          value: concessions ? "Copied" : "Not copied",
+        },
+      ],
+    });
+    if (!ok) return;
     setSaving(true);
     const res = await copyFeeStructures({
       fromSessionId: fromId,

@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -169,10 +171,31 @@ export function PromoteStudentsDialog({
       .slice(0, 6);
   }, [search, students, exceptions]);
 
+  const confirm = useConfirmAction();
   const placeOf = (classId: string, sectionId: string) =>
     `${classById.get(classId)?.name ?? "?"}-${sectionName.get(sectionId) ?? "?"}`;
 
   const promote = async () => {
+    const exceptionsCount = input.exceptions.length;
+    const ok = await confirm({
+      title: "Promote students now?",
+      description:
+        "Students move to their new classes straight away. You can undo this from here afterwards.",
+      confirmLabel: "Promote",
+      variant: "default",
+      details: [
+        { label: "Classes moving", value: String(input.moves.length) },
+        {
+          label: "Students handled separately",
+          value: String(exceptionsCount),
+        },
+        {
+          label: "Roll numbers",
+          value: input.renumber ? "Given again by name" : "Kept",
+        },
+      ],
+    });
+    if (!ok) return;
     setBusy(true);
     const res = await promoteStudents(input);
     setBusy(false);
@@ -186,6 +209,13 @@ export function PromoteStudentsDialog({
   };
 
   const undo = async (batchId: string) => {
+    const ok = await confirm({
+      title: "Undo this promotion?",
+      description:
+        "Every student in it goes back to the class and roll number they had before.",
+      confirmLabel: "Undo promotion",
+    });
+    if (!ok) return;
     setBusy(true);
     const res = await undoPromotion(batchId);
     setBusy(false);

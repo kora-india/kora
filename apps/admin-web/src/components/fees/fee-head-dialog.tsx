@@ -91,6 +91,16 @@ export function FeeHeadDialog({
       return setError("Enter the amount as a number, or leave it blank");
     }
 
+    if (head && head.frequency !== frequency) {
+      const ok = await confirm({
+        title: `Bill ${trimmed} ${frequencyLabel(frequency).toLowerCase()}?`,
+        description:
+          "This changes it for every class, from the next bill. Bills already made stay as they are.",
+        confirmLabel: "Change",
+        variant: "default",
+      });
+      if (!ok) return;
+    }
     setSaving(true);
     setError(null);
     try {

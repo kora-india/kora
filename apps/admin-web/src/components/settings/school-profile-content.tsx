@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useState } from "react";
 import {
   Building2,
@@ -52,6 +54,7 @@ export function SchoolProfileContent({ school, canEdit }: Readonly<Props>) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
 
+  const confirm = useConfirmAction();
   const form = useForm<SchoolProfileForm>({
     resolver: zodResolver(SchoolProfileSchema),
     defaultValues: {
@@ -63,6 +66,14 @@ export function SchoolProfileContent({ school, canEdit }: Readonly<Props>) {
   });
 
   const onSubmit = async (data: SchoolProfileForm) => {
+    const ok = await confirm({
+      title: "Save the school's details?",
+      description:
+        "The name, address and contacts appear on receipts, report cards and emails from now on.",
+      confirmLabel: "Save",
+      variant: "default",
+    });
+    if (!ok) return;
     const result = await updateSchoolProfile(data);
     if (result.error) {
       toast.error(result.error);

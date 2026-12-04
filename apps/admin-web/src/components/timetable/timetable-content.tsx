@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import React, {
   useState,
   useMemo,
@@ -98,6 +100,7 @@ export function TimetableContent({
   const [periods, setPeriods] = useState<PeriodDefinition[]>(initialPeriods);
   const [slots, setSlots] = useState<any[]>(initialSlots);
   const [loading, setLoading] = useState(false);
+  const confirm = useConfirmAction();
   const [conflictCount, setConflictCount] = useState<number>(0);
 
   // Dialog states
@@ -219,6 +222,12 @@ export function TimetableContent({
   };
 
   const handleDeleteSlot = async (slotId: string) => {
+    const ok = await confirm({
+      title: "Remove this class from the timetable?",
+      description: "The period becomes free for that section and teacher.",
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
     try {
       await deleteTimetableSlot(slotId);
       message.success("Class removed from schedule.");

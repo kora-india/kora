@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useState, useEffect, useId } from "react";
 import { Loader2, Sparkles, Check, Info, Layers, Save } from "lucide-react";
 import { cn } from "@schoolos/utils";
@@ -41,6 +43,7 @@ export function AdmissionNumberConfigCard({
   const [saved, setSaved] = useState<SavedSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const confirm = useConfirmAction();
   const [prefix, setPrefix] = useState("SCH");
   const [selectedPresetId, setSelectedPresetId] = useState("prefix-year-seq4");
   const [customFormat, setCustomFormat] = useState("{PREFIX}-{YYYY}-{SEQ:4}");
@@ -130,6 +133,16 @@ export function AdmissionNumberConfigCard({
       toast.error("Format must contain {SEQ} or {SEQ:4} for student numbering");
       return;
     }
+
+    const ok = await confirm({
+      title: "Change how admission numbers look?",
+      description:
+        "New students get numbers in this format. Students already admitted keep theirs.",
+      confirmLabel: "Save format",
+      variant: "default",
+      details: [{ label: "Next number", value: livePreview }],
+    });
+    if (!ok) return;
 
     setSaving(true);
     try {

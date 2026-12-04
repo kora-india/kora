@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -83,6 +85,14 @@ export function StudentFieldsContent({
   fields,
 }: Readonly<{ fields: FieldRow[] }>) {
   const [busy, setBusy] = useState<string | null>(null);
+  const confirm = useConfirmAction();
+  const askTurnOff = (label: string) =>
+    confirm({
+      title: `Turn off ${label}?`,
+      description:
+        "It's hidden from the student form, record, list, template and imports. What's saved is kept, so you can turn it back on.",
+      confirmLabel: "Turn off",
+    });
   const [dialog, setDialog] = useState<{
     open: boolean;
     field: FieldRow | null;
@@ -114,9 +124,10 @@ export function StudentFieldsContent({
     }
   };
 
-  const toggleLibrary = (key: string, on: boolean) => {
+  const toggleLibrary = async (key: string, on: boolean) => {
     const existing = byKey.get(key);
-    const label = libraryField(key)?.label ?? key;
+    const label = existing?.label ?? libraryField(key)?.label ?? key;
+    if (!on && !(await askTurnOff(label))) return;
     return run(
       key,
       () =>
@@ -215,13 +226,14 @@ export function StudentFieldsContent({
                   <button
                     type="button"
                     disabled={busy !== null}
-                    onClick={() =>
-                      run(
+                    onClick={async () => {
+                      if (!(await askTurnOff(f.label))) return;
+                      await run(
                         f.id,
                         () => setStudentFieldActive(f.id, false),
                         `${f.label} turned off. Values already saved are kept.`,
-                      )
-                    }
+                      );
+                    }}
                     className="ml-1 h-8 rounded-lg border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50"
                   >
                     {busy === f.id ? (

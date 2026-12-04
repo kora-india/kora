@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -48,6 +50,7 @@ export function MemberAccessDialog({
 
   const defaults = ROLE_DEFAULT_PERMISSIONS[member.role];
   const roleName = member.role === UserRole.TEACHER ? "teacher" : "accountant";
+  const confirm = useConfirmAction();
   const problem = permissionsProblem(draft);
 
   const finish = (result: { error: string } | { message: string }) => {
@@ -64,11 +67,25 @@ export function MemberAccessDialog({
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (problem) return;
+    const ok = await confirm({
+      title: `Change ${member.name}'s access?`,
+      description:
+        "It takes effect straight away, the next time they open or refresh a page.",
+      confirmLabel: "Save access",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving("save");
     finish(await updateMemberPermissions(member.id, draft));
   };
 
   const reset = async () => {
+    const ok = await confirm({
+      title: `Reset ${member.name}'s access?`,
+      description: `They get the usual access for a ${roleName} again, and any changes you made are dropped.`,
+      confirmLabel: "Reset",
+    });
+    if (!ok) return;
     setSaving("reset");
     finish(await resetMemberPermissions(member.id));
   };

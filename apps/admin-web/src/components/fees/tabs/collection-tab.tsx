@@ -16,6 +16,8 @@ import {
   type FeeReceiptData,
 } from "@/lib/actions/fee-allocator";
 import { FeeReceiptModal } from "@/components/fees/fee-receipt-modal";
+import { paymentConfirmation } from "@/components/fees/payment-confirmation";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 import { WaiveReasonDialog } from "@/components/fees/waive-reason-dialog";
 import { newPaymentKey } from "@/lib/fees/payment-key";
 import { toast } from "sonner";
@@ -58,6 +60,7 @@ export function CollectionTab({
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
+  const confirm = useConfirmAction();
   const [dynamicStudent, setDynamicStudent] = useState<any>(null);
   const [dynamicCharges, setDynamicCharges] = useState<any[]>([]);
   const [loadingDues, setLoadingDues] = useState(false);
@@ -554,24 +557,38 @@ export function CollectionTab({
       return;
     }
 
+    // U11: the same rule the server enforces (lib/fees/collection).
+    const policyError = firstPolicyError(
+      monthList,
+      selectedMonths,
+      monthPayments,
+      feePolicyOf(effectiveSchool),
+    );
+    if (policyError) {
+      toast.error(policyError);
+      return;
+    }
+    const ok = await confirm(
+      paymentConfirmation({
+        studentName: currentStudent.name,
+        total: totalPayment,
+        method: paymentMethod,
+        reference,
+        months: monthList
+          .filter(
+            (m: any) => selectedMonths[m.id] && Number(monthPayments[m.id]) > 0,
+          )
+          .map((m: any) => m.title),
+        advance: Number(generalAdvance) || 0,
+      }),
+    );
+    if (!ok) return;
+
     setIsSubmitting(true);
     const toastId = "payment-process";
     toast.loading("Processing payment transaction...", { id: toastId });
 
     try {
-      // U11: the same rule the server enforces (lib/fees/collection).
-      const policyError = firstPolicyError(
-        monthList,
-        selectedMonths,
-        monthPayments,
-        feePolicyOf(effectiveSchool),
-      );
-      if (policyError) {
-        toast.error(policyError, { id: toastId });
-        setIsSubmitting(false);
-        return;
-      }
-
       // U10: months whose item split was chosen are sent item by item, so
       // the server records what the preview showed.
       const payload = buildPaymentPayload(

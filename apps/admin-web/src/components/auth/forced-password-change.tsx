@@ -1,12 +1,14 @@
 "use client";
 
+import { useConfirmSignOut } from "@/components/auth/sign-out";
+
 import Image from "next/image";
 import { LogOut } from "lucide-react";
-import { signOut } from "next-auth/react";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 
 /** First sign-in with a temporary password: choose your own to continue. */
 export function ForcedPasswordChange({ email }: Readonly<{ email: string }>) {
+  const signOutNow = useConfirmSignOut();
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
@@ -41,7 +43,7 @@ export function ForcedPasswordChange({ email }: Readonly<{ email: string }>) {
           <span className="truncate">{email}</span>
           <button
             type="button"
-            onClick={() => signOut({ callbackUrl: "/login" })}
+            onClick={signOutNow}
             className="inline-flex items-center gap-1.5 font-medium hover:text-foreground transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden /> Sign out

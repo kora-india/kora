@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -71,6 +73,7 @@ export function AcademicYearsContent({
     isCurrent: false,
   });
   const [saving, setSaving] = useState(false);
+  const confirm = useConfirmAction();
   const [error, setError] = useState<string | null>(null);
 
   const open = (year: AcademicYear | null) => {
@@ -90,6 +93,20 @@ export function AcademicYearsContent({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Making a year current moves fees, bills and bus routes to it.
+    if (form.isCurrent && !dialog.year?.isCurrent) {
+      const ok = await confirm({
+        title: `Make ${form.name || "this year"} the current year?`,
+        description: `New bills, the fee plan and bus fares switch to ${form.name || "it"}${
+          current && current.id !== dialog.year?.id
+            ? `, and ${current.name} stops being current`
+            : ""
+        }. Bus routes carry over by themselves.`,
+        confirmLabel: "Make current",
+        variant: "default",
+      });
+      if (!ok) return;
+    }
     setSaving(true);
     setError(null);
     try {

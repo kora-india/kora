@@ -56,6 +56,23 @@ export function ExamsListTab({
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
 
   const handleTogglePublish = async (examId: string, current: boolean) => {
+    const ok = await confirmAction(
+      current
+        ? {
+            title: "Unpublish these results?",
+            description:
+              "Students and parents can't see the results any more, and marks can be changed again.",
+            confirmLabel: "Unpublish",
+          }
+        : {
+            title: "Publish these results?",
+            description:
+              "Students and parents can see the results and report cards. Marks are locked until you unpublish.",
+            confirmLabel: "Publish results",
+            variant: "default",
+          },
+    );
+    if (!ok) return;
     setLoadingId(examId);
     try {
       unwrapAction(await togglePublishExam(examId));

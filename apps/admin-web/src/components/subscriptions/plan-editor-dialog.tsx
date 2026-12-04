@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -53,6 +55,7 @@ export function PlanEditorDialog({
   const [draft, setDraft] = useState<PlanInput>(() => planToInput(plan));
   const [errors, setErrors] = useState<PlanFieldErrors>({});
   const [saving, setSaving] = useState(false);
+  const confirm = useConfirmAction();
   // The number each limit goes back to when "Unlimited" is turned off.
   const [lastLimits, setLastLimits] = useState<Record<LimitKey, number>>(
     () => ({
@@ -106,6 +109,14 @@ export function PlanEditorDialog({
       return;
     }
     setErrors({});
+    const ok = await confirm({
+      title: `Save the ${plan.name} plan?`,
+      description:
+        "Every school on this plan gets the new price and limits straight away.",
+      confirmLabel: "Save plan",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       const result = await updatePlan(plan.id, draft);

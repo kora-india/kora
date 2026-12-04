@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 import { formatCurrency } from "@schoolos/utils";
 import { Dialog } from "@/components/ui/dialog";
 import { selectCls } from "@/components/ui/form-field";
@@ -70,6 +71,7 @@ export function GenerateSalarySlipDialog({
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const confirm = useConfirmAction();
 
   const existing = useMemo(() => {
     const { year, month: m } = parseMonthKey(month);
@@ -129,6 +131,26 @@ export function GenerateSalarySlipDialog({
     if (submittingRef.current || locked) return;
     setShowErrors(true);
     if (hasErrors) return;
+    const ok = await confirm({
+      title: `Make ${teacher.name}'s salary slip?`,
+      description:
+        "The slip is saved for this month. Pay it from the payroll list afterwards.",
+      confirmLabel: "Make slip",
+      variant: "default",
+      details: [
+        {
+          label: "Month",
+          value: (() => {
+            const { year, month: m } = parseMonthKey(month);
+            return formatPayrollMonth(year, m);
+          })(),
+        },
+        { label: "Gross", value: formatCurrency(totals.grossSalary) },
+        { label: "Deductions", value: formatCurrency(totals.totalDeductions) },
+        { label: "Net pay", value: formatCurrency(totals.netSalary) },
+      ],
+    });
+    if (!ok) return;
 
     submittingRef.current = true;
     setSubmitting(true);

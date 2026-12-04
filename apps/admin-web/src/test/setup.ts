@@ -122,3 +122,10 @@ vi.mock("nodemailer", () => {
     createTransport,
   };
 });
+
+// A component rendered on its own has no ConfirmProvider, so its important
+// actions ask the browser (useConfirmAction). Say yes, so tests reach what
+// the button does; confirm-provider.test.tsx covers the dialog itself.
+if (typeof window !== "undefined") {
+  window.confirm = () => true;
+}

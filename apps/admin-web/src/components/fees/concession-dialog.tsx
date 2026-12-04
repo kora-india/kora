@@ -8,6 +8,7 @@ import { cn } from "@schoolos/utils";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField, inputCls, selectCls } from "@/components/ui/form-field";
 import { saveConcession } from "@/lib/actions/fee-plan";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 import { applyConcession, perLabel } from "@/lib/fees/fee-plan";
 
 export type ConcessionKind = "DISCOUNT" | "FIXED" | "EXEMPT";
@@ -90,6 +91,7 @@ export function ConcessionDialog({
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const confirm = useConfirmAction();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -143,6 +145,28 @@ export function ConcessionDialog({
     if (!student) return setError("Choose a student");
     if (!head) return setError("Choose a fee head");
     if (!valueOk) return setError("Enter an amount");
+    const ok = await confirm({
+      title: `Save ${student.name}'s concession?`,
+      description:
+        "It applies to bills made from now on. Bills already made keep their amounts.",
+      confirmLabel: "Save concession",
+      variant: "default",
+      details: [
+        { label: "Fee", value: head.name },
+        {
+          label: "Class pays",
+          value:
+            classPays === null
+              ? "Nothing"
+              : `${formatCurrency(classPays)} ${perLabel(head.frequency)}`,
+        },
+        {
+          label: `${student.name.split(" ")[0]} pays`,
+          value: `${formatCurrency(pays ?? 0)} ${perLabel(head.frequency)}`,
+        },
+      ],
+    });
+    if (!ok) return;
     setSaving(true);
     setError(null);
     try {

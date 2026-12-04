@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import React, { useState, useEffect } from "react";
 import {
   Modal,
@@ -58,6 +60,7 @@ export function AutoGeneratorModal({
   const [engineMode, setEngineMode] = useState<"ai" | "standard">("ai");
   const [customPrompt, setCustomPrompt] = useState("");
   const [generating, setGenerating] = useState(false);
+  const confirm = useConfirmAction();
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [unassigned, setUnassigned] = useState<any[]>([]);
   const [replaceExisting, setReplaceExisting] = useState(true);
@@ -160,6 +163,18 @@ export function AutoGeneratorModal({
 
   const handleGenerate = async () => {
     const values = await form.validateFields();
+    const replacing = replaceExisting;
+    const ok = await confirm({
+      title: replacing
+        ? "Replace this section's timetable?"
+        : "Make a timetable for this section?",
+      description: replacing
+        ? "The section's current timetable is deleted and a new one is made in its place."
+        : "New periods are added to the free slots; what's already there stays.",
+      confirmLabel: replacing ? "Replace timetable" : "Make timetable",
+      variant: replacing ? "danger" : "default",
+    });
+    if (!ok) return;
     setGenerating(true);
     setDiagnostics([]);
     setUnassigned([]);

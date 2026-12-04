@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Info, Loader2, Wallet } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+import { paymentMethodLabel } from "@/lib/payment-methods";
 import { cn, formatCurrency } from "@schoolos/utils";
 import { Dialog } from "@/components/ui/dialog";
 import { inputCls } from "@/components/ui/form-field";
@@ -42,6 +44,7 @@ export function ProcessPayoutDialog({
   const [method, setMethod] = useState<PayoutMethod>("BANK_TRANSFER");
   const [reference, setReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const confirm = useConfirmAction();
   const [done, setDone] = useState<PayoutRecord | null>(null);
   const submittingRef = useRef(false);
 
@@ -60,6 +63,21 @@ export function ProcessPayoutDialog({
     e.preventDefault();
     // Guard against double clicks and double Enter presses.
     if (submittingRef.current || done) return;
+    const ok = await confirm({
+      title: `Record ${formatCurrency(slip.netSalary)} paid to ${teacherName}?`,
+      description:
+        "The salary is marked paid for this month and shows on the ledger. A payout can't be undone.",
+      confirmLabel: "Record payout",
+      variant: "default",
+      details: [
+        { label: "Month", value: period },
+        { label: "Paid by", value: paymentMethodLabel(method) },
+        ...(reference.trim()
+          ? [{ label: "Reference", value: reference.trim() }]
+          : []),
+      ],
+    });
+    if (!ok) return;
     submittingRef.current = true;
     setSubmitting(true);
     try {

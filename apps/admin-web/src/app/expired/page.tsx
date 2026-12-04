@@ -1,6 +1,6 @@
+import { SignOutButton } from "@/components/auth/sign-out";
 import Link from "next/link";
 import { Clock, ShieldCheck, Mail, ArrowRight, Sparkles } from "lucide-react";
-import { signOut } from "@schoolos/auth";
 
 export const metadata = { title: "Subscription Expired — Kora" };
 
@@ -37,19 +37,9 @@ export default function ExpiredPage() {
           <ArrowRight className="w-4 h-4" />
         </Link>
 
-        <form
-          action={async () => {
-            "use server";
-            await signOut({ redirectTo: "/login" });
-          }}
-        >
-          <button
-            type="submit"
-            className="h-11 px-5 border rounded-xl text-sm hover:bg-muted transition-colors text-muted-foreground font-medium"
-          >
-            Sign out
-          </button>
-        </form>
+        <SignOutButton className="h-11 px-5 border rounded-xl text-sm hover:bg-muted transition-colors text-muted-foreground font-medium">
+          Sign out
+        </SignOutButton>
       </div>
 
       <div className="bg-muted/40 border rounded-2xl p-4 max-w-sm w-full">

@@ -251,6 +251,13 @@ export function MarksEntryTab({
       toast.info("No changes to save");
       return;
     }
+    const ok = await confirmAction({
+      title: `Save marks for ${changedStudentIds.length} ${changedStudentIds.length === 1 ? "student" : "students"}?`,
+      description: `${sheetData?.examSubject?.subjectName ?? "This subject"}: the marks are saved and used in report cards.`,
+      confirmLabel: "Save marks",
+      variant: "default",
+    });
+    if (!ok) return;
 
     setSaving(true);
     try {

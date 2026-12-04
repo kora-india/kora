@@ -268,6 +268,22 @@ export function PlanTab({
       toast.error("Some amounts aren't numbers. Fix the cells marked in red.");
       return;
     }
+    const names = sortedClasses
+      .filter((c: any) => changedClassIds.includes(c.id))
+      .map((c: any) => c.name);
+    const ok = await confirm({
+      title: `Save fees for ${names.length} ${names.length === 1 ? "class" : "classes"}?`,
+      description: `New amounts apply to bills made from now on, for ${session?.name ?? "this year"}. Bills already made keep their amounts.${
+        unbilledChanged.length > 0
+          ? ` ${unbilledChanged.map((c: any) => c.name).join(", ")} will have no fees and won't be billed.`
+          : ""
+      }`,
+      confirmLabel: "Save fees",
+      variant: unbilledChanged.length > 0 ? "danger" : "default",
+      details: [{ label: "Classes", value: names.join(", ") }],
+    });
+    if (!ok) return;
+
     setSaving(true);
     try {
       const res = await saveFeePlan({

@@ -1,12 +1,14 @@
 "use client";
 
+import { useConfirmSignOut } from "@/components/auth/sign-out";
+
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Loader2, LogOut } from "lucide-react";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { cn } from "@schoolos/utils";
 import { TRIAL_PLAN, type PaidPlanId, type PlanCatalog } from "@/lib/plans";
 import {
@@ -42,6 +44,9 @@ export const DRAFT_SAVE_DELAY_MS = 300;
 /** `plans` is the live catalogue (`getPlanCatalog()`), loaded by the page. */
 export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
   const { data: session, update } = useSession();
+  const signOutNow = useConfirmSignOut(
+    "Your answers stay saved on this device, so you can carry on after signing in again.",
+  );
   const userId = session?.user?.id;
   const sessionEmail = session?.user?.email ?? "";
 
@@ -374,7 +379,7 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
               )}
               <button
                 type="button"
-                onClick={() => signOut({ callbackUrl: "/login" })}
+                onClick={signOutNow}
                 title="Your answers stay saved on this device"
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >

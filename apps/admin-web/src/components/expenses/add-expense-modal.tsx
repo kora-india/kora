@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useState } from "react";
 import {
   Modal,
@@ -28,8 +30,28 @@ export function AddExpenseModal({
 }: Readonly<AddExpenseModalProps>) {
   const [form] = Form.useForm();
   const [isLoading, setIsLoading] = useState(false);
+  const confirm = useConfirmAction();
 
   const onFinish = async (values: any) => {
+    const ok = await confirm({
+      title: "Record this expense?",
+      description: "It's added to the ledger and the school's expense totals.",
+      confirmLabel: "Record expense",
+      variant: "default",
+      details: [
+        { label: "For", value: String(values.title ?? "") },
+        {
+          label: "Amount",
+          value: `₹${Number(values.amount || 0).toLocaleString("en-IN")}`,
+        },
+        {
+          label: "Category",
+          value: categories.find((c) => c.id === values.categoryId)?.name ?? "",
+        },
+        { label: "Date", value: values.date?.format?.("DD/MM/YYYY") ?? "" },
+      ].filter((d) => d.value),
+    });
+    if (!ok) return;
     setIsLoading(true);
     try {
       const data = {

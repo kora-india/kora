@@ -11,6 +11,7 @@ import {
   saveFeeCollectionPolicy,
   saveLateFeeSettings,
 } from "@/lib/actions/fee-settings";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 
 function Switch({
   checked,
@@ -75,10 +76,29 @@ export function RulesTab({
   school,
   canEdit = false,
 }: Readonly<{ school?: any; canEdit?: boolean }>) {
+  const confirm = useConfirmAction();
+
   // --- Monthly bills -----------------------------------------------------------
   const [auto, setAuto] = useState<boolean>(school?.autoFeeGeneration ?? true);
   const [savingAuto, setSavingAuto] = useState(false);
   const onAutoChange = async (enabled: boolean) => {
+    const ok = await confirm(
+      enabled
+        ? {
+            title: "Make bills automatically?",
+            description:
+              "From the next 1st, each month's bills are made for every student from the fee plan, due on the 10th.",
+            confirmLabel: "Turn on",
+            variant: "default",
+          }
+        : {
+            title: "Stop making bills automatically?",
+            description:
+              "No bills are made on the 1st any more. You'll have to make each month's bills yourself under Bills.",
+            confirmLabel: "Turn off",
+          },
+    );
+    if (!ok) return;
     setAuto(enabled);
     setSavingAuto(true);
     try {
@@ -115,6 +135,24 @@ export function RulesTab({
   });
   const mode = policyForm.watch("feePaymentMode");
   const onPolicySubmit = async (data: any) => {
+    const ok = await confirm({
+      title: "Change the part-payment rule?",
+      description: "It applies to every payment collected from now on.",
+      confirmLabel: "Save",
+      variant: "default",
+      details: [
+        {
+          label: "Rule",
+          value:
+            data.feePaymentMode === "FULL_ONLY"
+              ? "Full amount only"
+              : Number(data.minPartialPaymentPercentage) > 0
+                ? `Part payments of at least ${Number(data.minPartialPaymentPercentage)}%`
+                : "Part payments of any amount",
+        },
+      ],
+    });
+    if (!ok) return;
     try {
       const res = await saveFeeCollectionPolicy({
         feePaymentMode: data.feePaymentMode,
@@ -147,6 +185,40 @@ export function RulesTab({
   });
   const lateOn = lateFeeForm.watch("lateFeeEnabled");
   const onLateFeeSubmit = async (data: any) => {
+    const every: Record<string, string> = {
+      DAILY: "each day",
+      WEEKLY: "each week",
+      MONTHLY: "each month",
+    };
+    const ok = await confirm(
+      data.lateFeeEnabled
+        ? {
+            title: "Save the late fee?",
+            description:
+              "It's added to bills still unpaid after their due date, from the next daily run.",
+            confirmLabel: "Save",
+            variant: "default",
+            details: [
+              {
+                label: "Fine",
+                value: `₹${Number(data.lateFeeAmount || 0).toLocaleString("en-IN")} ${every[data.lateFeeFrequency] ?? ""} it's late`,
+              },
+              {
+                label: "Most per bill",
+                value: data.maxLateFeeCap
+                  ? `₹${Number(data.maxLateFeeCap).toLocaleString("en-IN")}`
+                  : "No limit",
+              },
+            ],
+          }
+        : {
+            title: "Turn off late fees?",
+            description:
+              "No new fines are added. Fines already on bills stay until they're paid or waived.",
+            confirmLabel: "Turn off",
+          },
+    );
+    if (!ok) return;
     try {
       const res = await saveLateFeeSettings({
         ...data,

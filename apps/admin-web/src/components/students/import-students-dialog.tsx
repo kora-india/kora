@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+
 import { useEffect, useState, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -72,6 +74,7 @@ export function ImportStudentsDialog({
 }: Readonly<Props>) {
   // The school's fields, plus any made from this file's columns.
   const [ownFields, setOwnFields] = useState<StudentFieldDef[]>(fields);
+  const confirm = useConfirmAction();
   // Fields changed elsewhere (or saved from here) arrive with fresh props.
   useEffect(() => setOwnFields(fields), [fields]);
   const [newField, setNewField] = useState<{
@@ -256,6 +259,14 @@ export function ImportStudentsDialog({
   }, [headers, sheetRows]);
 
   const handleImport = async () => {
+    const ok = await confirm({
+      title: `Import ${parsedData.length} ${parsedData.length === 1 ? "student" : "students"}?`,
+      description:
+        "Rows with a problem are listed afterwards and left out; everything else is added. New classes and sections in the file are created.",
+      confirmLabel: "Import",
+      variant: "default",
+    });
+    if (!ok) return;
     setLoading(true);
     // Rows without a class or section take the ones picked for the file.
     // A class the school doesn't have yet goes by name; the server adds it.

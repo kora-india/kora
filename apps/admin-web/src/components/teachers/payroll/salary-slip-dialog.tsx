@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Printer, Receipt, Send, Wallet } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
 import { formatCurrency } from "@schoolos/utils";
 import { Dialog } from "@/components/ui/dialog";
 import { sendSalarySlip } from "@/lib/actions/payroll";
@@ -53,6 +54,7 @@ export function SalarySlipDialog({
   onSent,
 }: Readonly<Props>) {
   const [sending, setSending] = useState(false);
+  const confirm = useConfirmAction();
   const printedFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -76,6 +78,13 @@ export function SalarySlipDialog({
 
   const send = async () => {
     if (sending) return;
+    const ok = await confirm({
+      title: `Email this salary slip to ${teacher.name}?`,
+      description: `The ${period} slip goes to their email address.`,
+      confirmLabel: "Send",
+      variant: "default",
+    });
+    if (!ok) return;
     setSending(true);
     try {
       const res = await sendSalarySlip(slip.id);
