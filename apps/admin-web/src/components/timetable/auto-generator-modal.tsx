@@ -369,11 +369,9 @@ export function AutoGeneratorModal({
           : "Generate & Apply Timetable"
       }
       cancelText="Cancel"
+      // The app's one main-button style, whichever engine makes it.
       okButtonProps={{
-        className:
-          engineMode === "ai"
-            ? "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-medium"
-            : "bg-violet-600 hover:bg-violet-700 font-medium",
+        className: "bg-violet-600 hover:bg-violet-700 font-medium",
       }}
       width={780}
       destroyOnClose
