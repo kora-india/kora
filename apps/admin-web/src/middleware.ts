@@ -1,4 +1,4 @@
-import { auth } from "@schoolos/auth";
+import { auth, sessionStillOn } from "@schoolos/auth";
 import { NextResponse } from "next/server";
 
 const PUBLIC_PATHS = [
@@ -18,7 +18,7 @@ function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
 }
 
-export default auth((req) => {
+export default auth(async (req) => {
   const { pathname } = req.nextUrl;
 
   // Redirect Vercel deployment-specific URLs to the canonical domain.
@@ -45,7 +45,10 @@ export default auth((req) => {
       req.auth?.user &&
       (pathname.startsWith("/login") ||
         pathname.startsWith("/register") ||
-        pathname === "/")
+        pathname === "/") &&
+      // Asked afresh: a device signed out a moment ago can still look signed
+      // in to this check while the dashboard already sends it here.
+      (await sessionStillOn(req))
     ) {
       return NextResponse.redirect(new URL("/dashboard", req.url));
     }

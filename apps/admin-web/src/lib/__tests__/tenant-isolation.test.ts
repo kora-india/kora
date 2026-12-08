@@ -85,6 +85,7 @@ import * as promotion from "../actions/promotion";
 import * as schools from "../actions/schools";
 import * as settings from "../actions/settings";
 import * as staff from "../actions/staff";
+import * as sessions from "../actions/sessions";
 import * as studentFields from "../actions/student-fields";
 import * as studentImport from "../actions/student-import";
 import * as students from "../actions/students";
@@ -131,6 +132,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   schools,
   settings,
   staff,
+  sessions,
   "student-fields": studentFields,
   "student-import": studentImport,
   students,
@@ -754,6 +756,20 @@ const CASES: Record<string, Case> = {
   "fee-plan.getStudentFeePlan": {
     call: (t) => feePlan.getStudentFeePlan(t.student),
     roles: ["ACCOUNTANT"],
+  },
+
+  // sessions
+  "sessions.getMySessions": {
+    call: () => sessions.getMySessions(),
+  },
+  "sessions.signOutMySession": {
+    call: () => sessions.signOutMySession("not-a-session"),
+  },
+  "sessions.signOutOtherSessions": {
+    call: () => sessions.signOutOtherSessions(),
+  },
+  "sessions.signOutMemberEverywhere": {
+    call: (t) => sessions.signOutMemberEverywhere(t.teacherUser),
   },
 
   // student-fields

@@ -233,13 +233,21 @@ const recentChecks = new Map<string, { result: SessionCheck; at: number }>();
  * Whether a session is still on: "ended" once it's been signed out, revoked
  * or has expired; "unknown" when Redis can't be asked, so the caller can fall
  * back to the database check instead of signing everyone out.
+ *
+ * Answers are kept for a few seconds in this instance. `fresh` asks Redis
+ * anyway, for decisions a stale "valid" would get wrong.
  */
-export async function checkSession(sid: string): Promise<SessionCheck> {
+export async function checkSession(
+  sid: string,
+  { fresh = false }: { fresh?: boolean } = {},
+): Promise<SessionCheck> {
   const s = store();
   if (!s) return "unknown";
   const now = Date.now();
   const recent = recentChecks.get(sid);
-  if (recent && now - recent.at < CHECK_CACHE_MS) return recent.result;
+  if (!fresh && recent && now - recent.at < CHECK_CACHE_MS) {
+    return recent.result;
+  }
 
   try {
     const record = await s.get(sessionKey(sid));
@@ -333,4 +341,21 @@ export async function endSchoolSessions(schoolId: string) {
     select: { id: true },
   });
   for (const u of users) await endUserSessions(u.id);
+}
+
+/** Whether sessions are tracked on this server (Upstash set, or tests). */
+export function sessionTrackingEnabled() {
+  return store() !== null;
+}
+
+/**
+ * A short, stable name for a session, safe to show the browser: it names a
+ * session in "sign out this device" but can't stand in for it.
+ */
+export function sessionKeyOf(sid: string) {
+  return crypto
+    .createHash("sha256")
+    .update(sid)
+    .digest("base64url")
+    .slice(0, 16);
 }

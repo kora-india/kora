@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ShieldCheck, Users } from "lucide-react";
+import { Loader2, LogOut, ShieldCheck, Users } from "lucide-react";
+import { toast } from "sonner";
+import { useConfirmAction } from "@/components/ui/confirm-provider";
+import { signOutMemberEverywhere } from "@/lib/actions/sessions";
 import { cn } from "@schoolos/utils";
 import {
   PERMISSION_MODULES,
@@ -46,6 +49,31 @@ export function TeamAccessContent({
   members,
 }: Readonly<{ members: TeamMember[] }>) {
   const [editing, setEditing] = useState<TeamMember | null>(null);
+  const [signingOut, setSigningOut] = useState<string | null>(null);
+  const confirm = useConfirmAction();
+
+  // A lost phone, a shared computer, someone leaving: end every session.
+  const signOutEverywhere = async (member: TeamMember) => {
+    const ok = await confirm({
+      title: `Sign ${member.name} out everywhere?`,
+      description:
+        "They're signed out on every phone and computer straight away, and have to sign in again. Their login stays on.",
+      confirmLabel: "Sign out everywhere",
+    });
+    if (!ok) return;
+    setSigningOut(member.id);
+    const res = await signOutMemberEverywhere(member.id);
+    setSigningOut(null);
+    if ("error" in res) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(
+      res.ended === 0
+        ? `${member.name} wasn't signed in anywhere we track`
+        : `${member.name} is signed out on ${res.ended} ${res.ended === 1 ? "device" : "devices"}`,
+    );
+  };
 
   return (
     <>
@@ -107,14 +135,30 @@ export function TeamAccessContent({
                             .join(" · ")}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setEditing(member)}
-                    aria-label={`Edit access for ${member.name}`}
-                    className="flex flex-shrink-0 items-center gap-1.5 h-8 px-3 border rounded-lg text-xs font-medium hover:bg-muted transition-colors"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" /> Edit access
-                  </button>
+                  <div className="flex flex-shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditing(member)}
+                      aria-label={`Edit access for ${member.name}`}
+                      className="flex items-center gap-1.5 h-8 px-3 border rounded-lg text-xs font-medium hover:bg-muted transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" /> Edit access
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => signOutEverywhere(member)}
+                      disabled={signingOut === member.id}
+                      aria-label={`Sign ${member.name} out everywhere`}
+                      className="flex items-center gap-1.5 h-8 px-3 border rounded-lg text-xs font-medium hover:bg-muted transition-colors disabled:opacity-50"
+                    >
+                      {signingOut === member.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <LogOut className="w-3.5 h-3.5" />
+                      )}
+                      Sign out everywhere
+                    </button>
+                  </div>
                 </li>
               );
             })}

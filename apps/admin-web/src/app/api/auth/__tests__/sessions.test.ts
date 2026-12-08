@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 // The real sign-in code, not the global @schoolos/auth mock (src/test/setup.ts).
 vi.unmock("@schoolos/auth");
 
-import { authConfig } from "@schoolos/auth";
+import { authConfig, sessionStillOn } from "@schoolos/auth";
+import { encode } from "next-auth/jwt";
 import { changeOwnPassword } from "@schoolos/auth/password";
 import {
   checkSession,
@@ -129,6 +130,32 @@ describe("sign-in with tracked sessions", () => {
     const after: any = await later({ ...token });
     expect(after.invalid).toBe(true);
     expect(after.id).toBeUndefined();
+  });
+
+  it("asks afresh before sending a signed-in browser to the dashboard", async () => {
+    // The middleware and the pages each keep a few seconds of answers. A
+    // device signed out elsewhere must not look signed in to the middleware
+    // while the dashboard sends it to /login, or the two bounce it forever.
+    vi.stubEnv("AUTH_SECRET", "a-test-secret-that-is-long-enough-123");
+    const token: any = await signIn();
+    const cookie = `authjs.session-token=${await encode({
+      token,
+      secret: "a-test-secret-that-is-long-enough-123",
+      salt: "authjs.session-token",
+    })}`;
+    const request = () =>
+      new Request("http://localhost/login", { headers: { cookie } });
+    expect(await checkSession(token.sid)).toBe("valid");
+    expect(await sessionStillOn(request())).toBe(true);
+
+    // Signed out by another instance, which has its own short-lived answers.
+    vi.resetModules();
+    const elsewhere = await import("@schoolos/auth/sessions");
+    await elsewhere.endSession(token.sid);
+
+    expect(await checkSession(token.sid)).toBe("valid"); // this instance's cached answer
+    expect(await sessionStillOn(request())).toBe(false);
+    expect(await checkSession(token.sid)).toBe("ended"); // and the fresh one is kept
   });
 
   it("leaves tokens from before session tracking to the database check", async () => {

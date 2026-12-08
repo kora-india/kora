@@ -1,4 +1,5 @@
 import NextAuth from "next-auth";
+import { getToken } from "next-auth/jwt";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
@@ -7,7 +8,12 @@ import type { SessionUser } from "@schoolos/types";
 import type { NextAuthConfig } from "next-auth";
 import { recordAuthEvent } from "./events";
 import { handleGoogleSignIn } from "./google";
-import { checkSession, createSession, endSession } from "./sessions";
+import {
+  checkSession,
+  createSession,
+  endSession,
+  sessionKeyOf,
+} from "./sessions";
 
 /** Google sign-in is on when the server has its OAuth keys. */
 export const googleSignInEnabled = Boolean(
@@ -50,6 +56,8 @@ async function takeSignUpCookie() {
 declare module "next-auth" {
   interface Session {
     user: SessionUser;
+    /** Names this device in "Where you're signed in" (never the session id). */
+    sessionKey?: string;
   }
 
   interface User extends SessionUser {}
@@ -310,6 +318,7 @@ export const authConfig: NextAuthConfig = {
         session.user.schoolId = token.schoolId as string | null;
         session.user.mustChangePassword = token.mustChangePassword as boolean;
       }
+      if (token.sid) session.sessionKey = sessionKeyOf(token.sid as string);
       return session;
     },
   },
@@ -343,5 +352,27 @@ export const authConfig: NextAuthConfig = {
 };
 
 export const { handlers, auth, signIn, signOut } = NextAuth(authConfig);
+
+/**
+ * Whether a request's session is still on, asking Redis afresh. For
+ * middleware sending a signed-in browser away from the sign-in page: the
+ * middleware and the pages each keep a few seconds of answers, so just after
+ * a device is signed out the middleware can still think it's on while the
+ * page knows it isn't, and the two bounce the browser between them.
+ */
+export async function sessionStillOn(req: Request): Promise<boolean> {
+  const secureCookie = (req.headers.get("cookie") ?? "").includes(
+    "__Secure-authjs.session-token",
+  );
+  const token = await getToken({
+    req,
+    secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    secureCookie,
+  });
+  if (!token?.id || token.invalid) return false;
+  // Sessions from before tracking have no id; the database check covers them.
+  if (typeof token.sid !== "string") return true;
+  return (await checkSession(token.sid, { fresh: true })) !== "ended";
+}
 export { UserRole };
 export { handleGoogleSignIn, type GoogleSignInProblem } from "./google";
