@@ -3,7 +3,12 @@ import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 // The real sign-in code, not the global @schoolos/auth mock (src/test/setup.ts).
 vi.unmock("@schoolos/auth");
 
-import { authConfig, sessionStillOn } from "@schoolos/auth";
+import {
+  authConfig,
+  DB_RECHECK_TRACKED_MS,
+  DB_RECHECK_UNTRACKED_MS,
+  sessionStillOn,
+} from "@schoolos/auth";
 import { encode } from "next-auth/jwt";
 import { changeOwnPassword } from "@schoolos/auth/password";
 import {
@@ -156,6 +161,48 @@ describe("sign-in with tracked sessions", () => {
     expect(await checkSession(token.sid)).toBe("valid"); // this instance's cached answer
     expect(await sessionStillOn(request())).toBe(false);
     expect(await checkSession(token.sid)).toBe("ended"); // and the fresh one is kept
+  });
+
+  // This teacher isn't in the database, so any database check signs them out.
+  const minutesAgo = (ms: number) => Date.now() - ms;
+
+  it("trusts Redis for a tracked session, reading the database only now and then", async () => {
+    const token: any = await signIn();
+    const recent = await later({
+      ...token,
+      lastChecked: minutesAgo(DB_RECHECK_UNTRACKED_MS + 60_000),
+    });
+    expect(recent).toMatchObject({ id: teacher.id });
+
+    const due: any = await later({
+      ...token,
+      lastChecked: minutesAgo(DB_RECHECK_TRACKED_MS + 60_000),
+    });
+    expect(due.invalid).toBe(true);
+  });
+
+  it("asks the database every couple of minutes when Redis can't vouch", async () => {
+    const untracked: any = await later({
+      id: teacher.id,
+      role: "TEACHER",
+      schoolId: teacher.schoolId,
+      lastChecked: minutesAgo(DB_RECHECK_UNTRACKED_MS + 60_000),
+      issuedAt: Date.now(),
+    });
+    expect(untracked.invalid).toBe(true);
+
+    // Redis down: the session can't be vouched for either.
+    const token: any = await signIn();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    resetSessionStoreForTests();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const down: any = await later({
+      ...token,
+      lastChecked: minutesAgo(DB_RECHECK_UNTRACKED_MS + 60_000),
+    });
+    expect(down.invalid).toBe(true);
   });
 
   it("leaves tokens from before session tracking to the database check", async () => {

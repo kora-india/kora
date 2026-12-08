@@ -5,8 +5,9 @@
  * accounts that already exist.
  *
  * Accounts are deactivated, not deleted (attendance and notices reference
- * users). Deactivated users can't log in, and their open sessions are dropped
- * within two minutes by the session check in @schoolos/auth.
+ * users). Deactivated users can't log in. Their open sessions are dropped by
+ * the session check in @schoolos/auth: within 30 minutes, since this script
+ * doesn't end them in Redis (within 2 when Redis isn't set up).
  *
  *   pnpm --filter @schoolos/db db:disable-onboarding-admins           # dry run
  *   pnpm --filter @schoolos/db db:disable-onboarding-admins --apply   # change data

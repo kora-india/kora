@@ -17,6 +17,10 @@ import {
   resetSessionStoreForTests,
   sessionKeyOf,
 } from "@schoolos/auth/sessions";
+import crypto from "crypto";
+import { deleteTeacher } from "../teachers";
+import { deleteStaff } from "../staff";
+import { resetPassword } from "../password-reset";
 import {
   getMySessions,
   signOutMemberEverywhere,
@@ -180,5 +184,109 @@ describe("where you're signed in", () => {
         },
       }),
     ).toBe(1);
+  });
+});
+
+// A tracked session reads the database only every 30 minutes, so whatever
+// should sign someone out has to end their sessions itself.
+describe("what signs people out at once", () => {
+  const leaveSchool = `leavers-${tag}`;
+  let adminId: string;
+
+  beforeAll(async () => {
+    await prisma.school.create({
+      data: { id: leaveSchool, name: leaveSchool, subdomain: leaveSchool },
+    });
+    adminId = (
+      await prisma.user.create({
+        data: {
+          email: `leave-admin-${tag}@example.com`,
+          name: "Admin",
+          password: "x",
+          role: "SCHOOL_ADMIN",
+          schoolId: leaveSchool,
+        },
+      })
+    ).id;
+  });
+
+  beforeEach(() => {
+    resetSessionStoreForTests();
+    signInAs(adminId, "SCHOOL_ADMIN", leaveSchool);
+  });
+
+  afterAll(async () => {
+    await prisma.activityLog.deleteMany({ where: { schoolId: leaveSchool } });
+    await purgeSchool(prisma, leaveSchool);
+    await prisma.user.deleteMany({
+      where: { email: { contains: `-${tag}@` } },
+    });
+  });
+
+  const login = async (who: string, role: "TEACHER" | "ACCOUNTANT") => {
+    const user = await prisma.user.create({
+      data: {
+        email: `${who}-${tag}@example.com`,
+        name: who,
+        password: "x",
+        role,
+        schoolId: leaveSchool,
+      },
+    });
+    const sid = await createSession(
+      { id: user.id, schoolId: leaveSchool, role },
+      { method: "password" },
+    );
+    return { user, sid: sid! };
+  };
+
+  it("removing a teacher", async () => {
+    const { user, sid } = await login("leaving-teacher", "TEACHER");
+    const teacher = await prisma.teacher.create({
+      data: {
+        schoolId: leaveSchool,
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        subject: "Maths",
+      },
+    });
+    expect(await deleteTeacher(teacher.id)).toMatchObject({ success: true });
+    expect(await checkSession(sid)).toBe("ended");
+  });
+
+  it("removing a staff member who signs in", async () => {
+    const { user, sid } = await login("leaving-accountant", "ACCOUNTANT");
+    const staff = await prisma.staff.create({
+      data: {
+        schoolId: leaveSchool,
+        userId: user.id,
+        name: user.name,
+        phone: "9876543210",
+        occupation: "Accountant",
+      },
+    });
+    expect(await deleteStaff(staff.id)).toMatchObject({ success: true });
+    expect(await checkSession(sid)).toBe("ended");
+  });
+
+  it("resetting a forgotten password", async () => {
+    const { user, sid } = await login("forgetful", "TEACHER");
+    const token = "reset-" + tag;
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetToken: crypto.createHash("sha256").update(token).digest("hex"),
+        resetTokenExpiry: new Date(Date.now() + 60_000),
+      },
+    });
+    expect(
+      await resetPassword({
+        token,
+        newPassword: "a-new-password",
+        confirmPassword: "a-new-password",
+      }),
+    ).toMatchObject({ success: true });
+    expect(await checkSession(sid)).toBe("ended");
   });
 });

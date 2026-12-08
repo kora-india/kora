@@ -63,6 +63,10 @@ declare module "next-auth" {
   interface User extends SessionUser {}
 }
 
+/** How often a signed-in token re-reads the user and school from the database. */
+export const DB_RECHECK_TRACKED_MS = 30 * 60 * 1000;
+export const DB_RECHECK_UNTRACKED_MS = 2 * 60 * 1000;
+
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 function checkRateLimit(
@@ -246,18 +250,27 @@ export const authConfig: NextAuthConfig = {
 
       if (!token.id) return token;
 
-      // A tracked session that was signed out or revoked ends here. When
-      // Redis can't be asked, the database check below still runs.
-      if (token.sid && (await checkSession(token.sid as string)) === "ended") {
+      // A tracked session that was signed out or revoked ends here.
+      const tracked = token.sid
+        ? await checkSession(token.sid as string)
+        : "unknown";
+      if (tracked === "ended") {
         token.invalid = true;
         delete token.id;
         return token;
       }
 
+      // Everything in the app that should sign someone out (deactivating,
+      // suspending a school, a new password) ends their sessions in Redis, so
+      // a session Redis vouches for only needs the database now and then, for
+      // changes made outside the app: scripts, edits by hand. When Redis
+      // can't answer, or the token is from before tracking, the database is
+      // asked every couple of minutes instead.
       const now = Date.now();
       const lastChecked = (token.lastChecked as number) || 0;
-      // Re-read user and school status from DB every 2 minutes or on manual update (A6)
-      if (trigger === "update" || now - lastChecked > 2 * 60 * 1000) {
+      const recheckAfter =
+        tracked === "valid" ? DB_RECHECK_TRACKED_MS : DB_RECHECK_UNTRACKED_MS;
+      if (trigger === "update" || now - lastChecked > recheckAfter) {
         try {
           const { prisma } = await import("@schoolos/db");
           const dbUser = await prisma.user.findUnique({

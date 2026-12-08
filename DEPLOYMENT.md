@@ -28,15 +28,19 @@ Copy the example and fill in real values:
 cp .env.example .env
 ```
 
-| Variable              | Required | Notes                                                                                                  |
-| --------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`        | ✅       | Full PostgreSQL connection string. Add `?sslmode=require` for Neon/Supabase                            |
-| `NEXTAUTH_SECRET`     | ✅       | `openssl rand -base64 32`                                                                              |
-| `NEXTAUTH_URL`        | ✅       | Your production URL, e.g. `https://schoolos.vercel.app`                                                |
-| `NEXT_PUBLIC_APP_URL` | ✅       | Same as `NEXTAUTH_URL`                                                                                 |
-| `AUTH_GOOGLE_ID`      | –        | Google sign-in (see "Sign in with Google" below). Leave both unset to hide the button                  |
-| `AUTH_GOOGLE_SECRET`  | –        | The same OAuth client's secret                                                                         |
-| `CRON_SECRET`         | ✅       | `openssl rand -hex 32`. The scheduled jobs refuse to run without it; Vercel sends it to them by itself |
+| Variable                   | Required | Notes                                                                                                                |
+| -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`             | ✅       | Full PostgreSQL connection string. Add `?sslmode=require` for Neon/Supabase                                          |
+| `NEXTAUTH_SECRET`          | ✅       | `openssl rand -base64 32`                                                                                            |
+| `NEXTAUTH_URL`             | ✅       | Your production URL, e.g. `https://schoolos.vercel.app`                                                              |
+| `NEXT_PUBLIC_APP_URL`      | ✅       | Same as `NEXTAUTH_URL`                                                                                               |
+| `AUTH_GOOGLE_ID`           | –        | Google sign-in (see "Sign in with Google" below). Leave both unset to hide the button                                |
+| `AUTH_GOOGLE_SECRET`       | –        | The same OAuth client's secret                                                                                       |
+| `CRON_SECRET`              | ✅       | `openssl rand -hex 32`. The scheduled jobs refuse to run without it; Vercel sends it to them by itself               |
+| `UPSTASH_REDIS_REST_URL`   | ✅       | Upstash Redis REST URL. Holds sign-in sessions ("Where you're signed in", instant sign-out), rate limits and caching |
+| `UPSTASH_REDIS_REST_TOKEN` | ✅       | The same database's REST token                                                                                       |
+
+Sessions live in Redis for 7 days. A session Redis vouches for re-reads the user and school from the database every 30 minutes, to catch changes made outside the app (scripts, edits by hand); everything done in the app ends sessions at once. If Redis is unreachable, sign-in still works and the database is checked every 2 minutes instead.
 
 ---
 
