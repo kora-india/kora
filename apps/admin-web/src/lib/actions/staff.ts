@@ -1,5 +1,7 @@
 "use server";
 
+import { endUserSessions } from "@schoolos/auth/sessions";
+
 import { prisma } from "@schoolos/db";
 import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
@@ -214,6 +216,7 @@ export async function deleteStaff(id: string) {
           ]
         : []),
     ]);
+    if (userId) await endUserSessions(userId);
 
     await Promise.all([
       invalidateCache(`cache:${user.schoolId}:staff:*`),

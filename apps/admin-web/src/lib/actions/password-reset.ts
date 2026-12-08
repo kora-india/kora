@@ -1,5 +1,6 @@
 "use server";
 
+import { endUserSessions } from "@schoolos/auth/sessions";
 import { prisma } from "@schoolos/db";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -163,6 +164,8 @@ export async function resetPassword(data: unknown) {
       resetTokenExpiry: null,
     },
   });
+  // Anyone signed in on the old password is signed out.
+  await endUserSessions(user.id);
   await logActivity(user, {
     action: "auth.password_reset",
     module: "auth",

@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@schoolos/db";
 import { ChangePasswordSchema } from "@schoolos/types";
+import { endUserSessions } from "./sessions";
 
 export type ChangePasswordResult =
   | { success: true; error?: never }
@@ -41,5 +42,7 @@ export async function changeOwnPassword(
       mustChangePassword: false,
     },
   });
+  // Signed out everywhere; callers sign this device in again.
+  await endUserSessions(user.id);
   return { success: true };
 }

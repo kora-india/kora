@@ -40,7 +40,9 @@ export default auth((req) => {
   if (isPublic(pathname)) {
     // Redirect authenticated users away from login, register, and landing page
     if (
-      req.auth &&
+      // A session with no user (ended, deactivated) is signed out; treating
+      // it as signed in here bounced it between /login and /dashboard.
+      req.auth?.user &&
       (pathname.startsWith("/login") ||
         pathname.startsWith("/register") ||
         pathname === "/")
@@ -51,7 +53,7 @@ export default auth((req) => {
   }
 
   // Require auth for everything else
-  if (!req.auth) {
+  if (!req.auth?.user) {
     const loginUrl = new URL("/login", req.url);
     return NextResponse.redirect(loginUrl);
   }

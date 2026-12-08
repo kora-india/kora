@@ -7,6 +7,7 @@ import type { SessionUser } from "@schoolos/types";
 import type { NextAuthConfig } from "next-auth";
 import { recordAuthEvent } from "./events";
 import { handleGoogleSignIn } from "./google";
+import { checkSession, createSession, endSession } from "./sessions";
 
 /** Google sign-in is on when the server has its OAuth keys. */
 export const googleSignInEnabled = Boolean(
@@ -218,9 +219,32 @@ export const authConfig: NextAuthConfig = {
         token.mustChangePassword = (user as any).mustChangePassword;
         token.lastChecked = Date.now();
         token.issuedAt = Date.now();
+        // The session's record in Redis: signing out or revoking it there
+        // ends this token too (sessions.ts).
+        const sid = await createSession(
+          {
+            id: user.id as string,
+            schoolId: (user.schoolId as string | null) ?? null,
+            role: String(user.role),
+          },
+          {
+            method: account?.provider === "google" ? "google" : "password",
+            userAgent: (await requestInfo()).userAgent,
+          },
+        );
+        if (sid) token.sid = sid;
+        else delete token.sid;
       }
 
       if (!token.id) return token;
+
+      // A tracked session that was signed out or revoked ends here. When
+      // Redis can't be asked, the database check below still runs.
+      if (token.sid && (await checkSession(token.sid as string)) === "ended") {
+        token.invalid = true;
+        delete token.id;
+        return token;
+      }
 
       const now = Date.now();
       const lastChecked = (token.lastChecked as number) || 0;
@@ -292,6 +316,8 @@ export const authConfig: NextAuthConfig = {
   events: {
     async signOut(message) {
       const token = "token" in message ? message.token : null;
+      // Ends the session in Redis, so a copy of the cookie stops working too.
+      await endSession(token?.sid as string | undefined);
       if (!token?.id) return;
       await recordAuthEvent(
         {

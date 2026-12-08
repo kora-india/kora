@@ -7,13 +7,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./middleware": "./src/middleware.ts",
-    "./password": "./src/password.ts"
+    "./password": "./src/password.ts",
+    "./sessions": "./src/sessions.ts"
   },
   "dependencies": {
     "@schoolos/db": "workspace:*",
     "@schoolos/types": "workspace:*",
     "next-auth": "^5.0.0-beta.19",
-    "bcryptjs": "^2.4.3"
+    "bcryptjs": "^2.4.3",
+    "@upstash/redis": "^1.38.2"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

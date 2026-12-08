@@ -355,6 +355,9 @@ importers:
       '@schoolos/types':
         specifier: workspace:*
         version: link:../types
+      '@upstash/redis':
+        specifier: ^1.38.2
+        version: 1.38.2
       bcryptjs:
         specifier: ^2.4.3
         version: 2.4.3

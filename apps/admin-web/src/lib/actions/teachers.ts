@@ -1,5 +1,7 @@
 "use server";
 
+import { endUserSessions } from "@schoolos/auth/sessions";
+
 import { auth } from "@schoolos/auth";
 import { prisma } from "@schoolos/db";
 import type { Prisma } from "@schoolos/db";
@@ -355,6 +357,8 @@ export async function deleteTeacher(id: string) {
       }),
       prisma.teacherSection.deleteMany({ where: { teacherId: id } }),
     ]);
+    // Their login is off; end any session still open.
+    await endUserSessions(teacher.userId);
 
     await Promise.all([
       invalidateTeachersCache(user.schoolId),

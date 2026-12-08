@@ -1,5 +1,7 @@
 "use server";
 
+import { endSchoolSessions } from "@schoolos/auth/sessions";
+
 import { auth } from "@schoolos/auth";
 import { prisma } from "@schoolos/db";
 import type { Prisma } from "@schoolos/db";
@@ -168,6 +170,8 @@ export async function toggleSchoolStatus(schoolId: string) {
       where: { id: schoolId },
       data: { isActive: !school.isActive },
     });
+    // A suspended school's logins are signed out straight away.
+    if (!updated.isActive) await endSchoolSessions(schoolId);
 
     logger.info("School status toggled", {
       schoolId,

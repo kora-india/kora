@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { recordAuthEvent } from "./events";
+import { endUserSessions } from "./sessions";
 
 /**
  * Signing in with Google.
@@ -128,6 +129,7 @@ export async function handleGoogleSignIn(
       },
       include: { school: { select: { isActive: true } } },
     });
+    await endUserSessions(user.id);
   }
   if (!user.image && profile?.picture) {
     await prisma.user.update({
