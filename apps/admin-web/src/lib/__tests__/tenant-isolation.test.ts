@@ -85,6 +85,7 @@ import * as promotion from "../actions/promotion";
 import * as schools from "../actions/schools";
 import * as settings from "../actions/settings";
 import * as staff from "../actions/staff";
+import * as search from "../actions/search";
 import * as sessions from "../actions/sessions";
 import * as studentFields from "../actions/student-fields";
 import * as studentImport from "../actions/student-import";
@@ -132,6 +133,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   schools,
   settings,
   staff,
+  search,
   sessions,
   "student-fields": studentFields,
   "student-import": studentImport,
@@ -756,6 +758,12 @@ const CASES: Record<string, Case> = {
   "fee-plan.getStudentFeePlan": {
     call: (t) => feePlan.getStudentFeePlan(t.student),
     roles: ["ACCOUNTANT"],
+  },
+
+  // search: School A's admission number finds nothing from School B.
+  "search.searchSchool": {
+    call: (t) => search.searchSchool(t.admission),
+    roles: ["SCHOOL_ADMIN", "ACCOUNTANT", "TEACHER"],
   },
 
   // sessions

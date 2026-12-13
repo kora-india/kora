@@ -311,6 +311,8 @@ model Student {
   @@index([classId])
   @@index([schoolId, isActive, classId])
   @@index([schoolId, isActive, name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "students_name_trgm_idx")
+  @@index([admissionNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "students_admissionNumber_trgm_idx")
   @@map("students")
 }
 
@@ -369,6 +371,7 @@ model Teacher {
 
   @@index([schoolId])
   @@index([assignedClassId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "teachers_name_trgm_idx")
   @@map("teachers")
 }
 
@@ -415,6 +418,7 @@ model Staff {
   documents     EmployeeDocument[]
 
   @@index([schoolId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "staff_name_trgm_idx")
   @@map("staff")
 }
 
@@ -789,6 +793,7 @@ model PaymentTransaction {
   @@index([schoolId, date])
   @@index([studentId, date])
   @@index([importId])
+  @@index([receiptNo(ops: raw("gin_trgm_ops"))], type: Gin, map: "payment_transactions_receiptNo_trgm_idx")
   @@map("payment_transactions")
 }
 

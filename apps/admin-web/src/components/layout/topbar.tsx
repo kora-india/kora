@@ -2,7 +2,7 @@
 
 import { useConfirmSignOut } from "@/components/auth/sign-out";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Bell,
@@ -21,11 +21,12 @@ import {
   Menu,
 } from "lucide-react";
 import { cn } from "@schoolos/utils";
-import type { SessionUser } from "@schoolos/types";
+import type { Permissions, SessionUser } from "@schoolos/types";
 import type { SubscriptionEvaluation } from "@/lib/subscription";
 import { useTour } from "@/components/tour/tour-provider";
 import { useMobileNav } from "./mobile-nav";
 import { useColorMode } from "./color-mode";
+import { CommandSearch } from "@/components/search/command-search";
 
 interface TopbarProps {
   user: SessionUser;
@@ -34,6 +35,8 @@ interface TopbarProps {
   schoolPlan?: string;
   /** The plan's current name; falls back to its id. */
   planName?: string;
+  /** A teacher's or accountant's permissions; they decide what search finds. */
+  permissions?: Permissions;
 }
 
 export function Topbar({
@@ -42,6 +45,7 @@ export function Topbar({
   subscription,
   schoolPlan,
   planName,
+  permissions,
 }: TopbarProps) {
   const colorMode = useColorMode();
   const signOutNow = useConfirmSignOut();
@@ -50,6 +54,21 @@ export function Topbar({
   const mobileNav = useMobileNav();
   const activePlan = subscription?.plan || schoolPlan;
   const activePlanName = planName || activePlan;
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [isMac, setIsMac] = useState(true);
+
+  // ⌘K on a Mac, Ctrl+K elsewhere, from anywhere in the app.
+  useEffect(() => {
+    setIsMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent));
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <header className="h-14 border-b bg-card/60 backdrop-blur-sm flex items-center px-3 sm:px-6 gap-2 sm:gap-4 sticky top-0 z-10 print:hidden">
@@ -134,14 +153,32 @@ export function Topbar({
 
         <button
           id="tour-topbar-search"
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
           className="h-8 px-3 hidden sm:flex items-center gap-2 rounded-lg border text-xs text-muted-foreground hover:bg-muted transition-colors"
         >
           <Search className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Search...</span>
           <kbd className="hidden sm:inline text-[10px] bg-muted px-1.5 py-0.5 rounded">
-            ⌘K
+            {isMac ? "⌘K" : "Ctrl K"}
           </kbd>
         </button>
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          aria-label="Search"
+          className="h-8 w-8 flex sm:hidden items-center justify-center rounded-lg border hover:bg-muted transition-colors"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+        <CommandSearch
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          role={user.role}
+          permissions={permissions}
+          hasSchool={Boolean(user.schoolId)}
+        />
 
         <button
           id="tour-topbar-notifications"

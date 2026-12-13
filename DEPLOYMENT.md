@@ -65,6 +65,8 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
+Search (⌘K) uses the `pg_trgm` extension for typo-tolerant names. The `search_trigram` migration enables it, so nothing needs doing by hand. If it was already turned on from the Supabase dashboard (which puts it in the `extensions` schema), that migration stops with an "operator class gin_trgm_ops does not exist" error. Then run `DROP EXTENSION pg_trgm;` in the SQL editor, mark the failed migration with `pnpm --filter @schoolos/db exec prisma migrate resolve --rolled-back 20261213100000_search_trigram`, and deploy again, so the migration installs it where the app looks.
+
 ### Multi-Region Backup & Disaster Recovery (DR)
 
 SchoolOS supports a secondary hot-standby replica in AWS `ap-southeast-1`:

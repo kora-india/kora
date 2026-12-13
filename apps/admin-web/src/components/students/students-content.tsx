@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   Plus,
@@ -23,7 +23,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useBrandHex } from "@/components/layout/brand";
 import { useQueryState } from "@/hooks/use-query-state";
@@ -550,6 +550,24 @@ export function StudentsContent({
   const handleRowClick = (studentId: string) => {
     handleOpenStudentModal(studentId, "1");
   };
+
+  // The search box links here with ?student=<id> to open that profile.
+  const studentToOpen = useSearchParams().get("student");
+  const openStudent = useRef(handleOpenStudentModal);
+  openStudent.current = handleOpenStudentModal;
+  useEffect(() => {
+    if (!studentToOpen || !canEdit) return;
+    openStudent.current(studentToOpen, "1");
+    // Opened once: a refresh or Back shouldn't open it again.
+    const params = new URLSearchParams(window.location.search);
+    params.delete("student");
+    const rest = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      rest ? `${window.location.pathname}?${rest}` : window.location.pathname,
+    );
+  }, [studentToOpen, canEdit]);
 
   return (
     <ConfigProvider

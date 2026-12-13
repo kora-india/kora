@@ -80,6 +80,7 @@ export default async function DashboardRootLayout({
     select: { colorMode: true },
   });
   const brandStyles = brandStyleSheet(themeColor);
+  const permissions = schoolId ? await getPermissions() : undefined;
 
   return (
     <BrandProvider color={themeColor}>
@@ -94,7 +95,7 @@ export default async function DashboardRootLayout({
           <div className="flex h-screen bg-background overflow-hidden print:h-auto print:overflow-visible print:block print:bg-white">
             <Sidebar
               userRole={user.role}
-              permissions={schoolId ? await getPermissions() : undefined}
+              permissions={permissions}
               schoolName={schoolName}
               schoolPlan={schoolPlan}
               planName={planName}
@@ -105,6 +106,7 @@ export default async function DashboardRootLayout({
                 subscription={subscriptionEvaluation}
                 schoolPlan={schoolPlan}
                 planName={planName}
+                permissions={permissions}
               />
               <main className="flex-1 overflow-y-auto w-full print:h-auto print:overflow-visible print:block print:p-0">
                 <PageTransition>{children}</PageTransition>
