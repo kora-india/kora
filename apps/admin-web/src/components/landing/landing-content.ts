@@ -36,6 +36,20 @@ export const NAV_LINKS = [
   { label: "FAQ", href: "#faq" },
 ];
 
+/**
+ * The legal business behind Kora, exactly as on its Udyam certificate
+ * (UDYAM-JH-22-0031688). Meta's business verification for WhatsApp compares
+ * the website against that certificate, so keep the name and address
+ * identical to it.
+ */
+export const BUSINESS = {
+  name: "Kora School Software",
+  address:
+    "01, Durga Maidan, School Road, Gamharia, Jamshedpur, Jharkhand 832108",
+  phone: "+91 93047 38536",
+  phoneHref: "tel:+919304738536",
+};
+
 /** The trial, described with the live plan catalogue (`getPlanCatalog()`). */
 export const trialOffer = (plans: PlanCatalog) => ({
   days: TRIAL_DURATION_DAYS,

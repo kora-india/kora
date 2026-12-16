@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { NAV_LINKS } from "./landing-content";
+import { BUSINESS, NAV_LINKS } from "./landing-content";
 
 export function LandingFooter() {
   return (
@@ -62,9 +62,17 @@ export function LandingFooter() {
         </nav>
       </div>
       <div className="border-t border-violet-100">
-        <p className="mx-auto max-w-7xl px-4 py-6 text-xs text-slate-500 sm:px-6 lg:px-8">
-          © {new Date().getFullYear()} Kora. All rights reserved.
-        </p>
+        <div className="mx-auto max-w-7xl space-y-1.5 px-4 py-6 text-xs text-slate-500 sm:px-6 lg:px-8">
+          <address className="not-italic leading-relaxed">
+            {BUSINESS.name} · {BUSINESS.address} ·{" "}
+            <a href={BUSINESS.phoneHref} className="hover:text-violet-700">
+              {BUSINESS.phone}
+            </a>
+          </address>
+          <p>
+            © {new Date().getFullYear()} {BUSINESS.name}. All rights reserved.
+          </p>
+        </div>
       </div>
     </footer>
   );
