@@ -779,6 +779,20 @@ export async function seedSchool(
     },
   });
 
+  await prisma.whatsAppMessage.create({
+    data: {
+      schoolId: id,
+      studentId: s1.id,
+      kind: "ABSENT",
+      toPhone: "919876500001",
+      template: "kora_absent",
+      params: [label("School"), s1.name, "1 Jun 2026"],
+      dedupeKey: `absent:${s1.id}:2026-06-01`,
+      status: "DELIVERED",
+      providerId: `wamid.${lower}-${run}`,
+    },
+  });
+
   await prisma.subscriptionOrder.create({
     data: {
       orderId: `order-${lower}-${run}`,
@@ -821,6 +835,8 @@ export const GLOBAL_MODELS: Record<string, string> = {
   PlanLimit: "plan limits are the same for every school",
   PlanConfig: "the plan catalogue is the same for every school",
   Otp: "sign-up codes are keyed by email before any school exists",
+  WhatsAppOptOut:
+    "a parent's STOP is keyed by phone; one Kora number sends for every school",
 };
 
 type Where = (schoolId: string) => Record<string, unknown>;

@@ -175,6 +175,20 @@ export const SEARCH_PAGES: SearchPage[] = [
     roles: ADMIN,
   },
   {
+    label: "WhatsApp",
+    href: "/settings/whatsapp",
+    section: "Settings",
+    keywords: [
+      "messages",
+      "parents",
+      "fee reminders",
+      "receipts",
+      "absence alerts",
+      "notifications",
+    ],
+    roles: ADMIN,
+  },
+  {
     label: "Account",
     href: "/settings/account",
     section: "Settings",

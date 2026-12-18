@@ -55,6 +55,12 @@ model School {
   /// Billing month ("YYYY-MM") the monthly cron last finished for this school (P6).
   lastAutoFeePeriod           String?
   maxLateFeeCap               Decimal?             @db.Decimal(10, 2)
+  /// WhatsApp messages to parents, each switched on by the school admin
+  /// (Settings → WhatsApp). Off until the school has told parents.
+  waReceipts                  Boolean              @default(false)
+  waDueReminders              Boolean              @default(false)
+  waOverdueReminders          Boolean              @default(false)
+  waAbsenceAlerts             Boolean              @default(false)
   createdAt                   DateTime             @default(now())
   updatedAt                   DateTime             @updatedAt
   academicSessions            AcademicSession[]
@@ -92,6 +98,7 @@ model School {
   exams                       Exam[]
   timetablePeriods            TimetablePeriod[]
   timetableSlots              TimetableSlot[]
+  whatsappMessages            WhatsAppMessage[]
 
   @@map("schools")
 }
@@ -342,32 +349,32 @@ model StudentField {
 }
 
 model Teacher {
-  id                String           @id @default(cuid())
+  id                String             @id @default(cuid())
   schoolId          String
-  userId            String           @unique
+  userId            String             @unique
   name              String
   email             String
   phone             String?
   subject           String
   qualification     String?
-  salary            Decimal?         @db.Decimal(10, 2)
+  salary            Decimal?           @db.Decimal(10, 2)
   joiningDate       DateTime?
   assignedClassId   String?
   assignedSectionId String?
-  isActive          Boolean          @default(true)
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  isActive          Boolean            @default(true)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
   assignments       Assignment[]
-  assignedClass     Class?           @relation("LegacyAssignedClass", fields: [assignedClassId], references: [id])
-  assignedSection   Section?         @relation("LegacyAssignedSection", fields: [assignedSectionId], references: [id])
-  classTeacherOf    Class[]          @relation("ClassTeacher")
+  assignedClass     Class?             @relation("LegacyAssignedClass", fields: [assignedClassId], references: [id])
+  assignedSection   Section?           @relation("LegacyAssignedSection", fields: [assignedSectionId], references: [id])
+  classTeacherOf    Class[]            @relation("ClassTeacher")
   assignedSections  TeacherSection[]
   timetableSlots    TimetableSlot[]
   salarySlips       SalarySlip[]
   details           EmployeeDetails?
   documents         EmployeeDocument[]
-  school            School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school            School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([schoolId])
   @@index([assignedClassId])
@@ -397,7 +404,7 @@ model TeacherSection {
 }
 
 model Staff {
-  id            String    @id @default(cuid())
+  id            String             @id @default(cuid())
   schoolId      String
   name          String
   phone         String
@@ -405,15 +412,15 @@ model Staff {
   qualification String?
   email         String?
   address       String?
-  salary        Decimal?  @db.Decimal(10, 2)
+  salary        Decimal?           @db.Decimal(10, 2)
   joiningDate   DateTime?
-  isActive      Boolean   @default(true)
+  isActive      Boolean            @default(true)
   /// An accountant's login. Only accountants have one; other staff don't sign in.
-  userId        String?   @unique
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  school        School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId        String?            @unique
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  school        School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user          User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   details       EmployeeDetails?
   documents     EmployeeDocument[]
 
@@ -485,24 +492,24 @@ model EmployeeDocument {
 }
 
 model Attendance {
-  id         String           @id @default(cuid())
+  id         String            @id @default(cuid())
   schoolId   String
   studentId  String
   classId    String
   sectionId  String
-  date       DateTime         @db.Date
-  status     AttendanceStatus @default(PRESENT)
+  date       DateTime          @db.Date
+  status     AttendanceStatus  @default(PRESENT)
   markedById String
   remarks    String?
   /// The import it came from. Cleared when someone changes the record, so
   /// undoing the import can't take away their correction.
   importId   String?
-  createdAt  DateTime         @default(now())
-  class      Class            @relation(fields: [classId], references: [id])
-  markedBy   User             @relation(fields: [markedById], references: [id])
-  school     School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  section    Section          @relation(fields: [sectionId], references: [id])
-  student    Student          @relation(fields: [studentId], references: [id], onDelete: NoAction)
+  createdAt  DateTime          @default(now())
+  class      Class             @relation(fields: [classId], references: [id])
+  markedBy   User              @relation(fields: [markedById], references: [id])
+  school     School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  section    Section           @relation(fields: [sectionId], references: [id])
+  student    Student           @relation(fields: [studentId], references: [id], onDelete: NoAction)
   import     AttendanceImport? @relation(fields: [importId], references: [id], onDelete: SetNull)
 
   @@unique([studentId, date])
@@ -1444,4 +1451,69 @@ model FeeImportStudent {
 
   @@index([importId])
   @@map("fee_import_students")
+}
+
+enum WhatsAppKind {
+  FEE_RECEIPT
+  FEE_DUE
+  FEE_OVERDUE
+  ABSENT
+}
+
+enum WhatsAppStatus {
+  /// Waiting to be sent.
+  QUEUED
+  /// Claimed by a sender; becomes SENT or FAILED.
+  SENDING
+  /// Accepted by WhatsApp.
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  /// Not sent: the parent opted out or the number isn't usable.
+  SKIPPED
+}
+
+/// One WhatsApp message to a parent, from queueing to delivery. `dedupeKey`
+/// says what it is about (a payment, a bill's due date, a day's absence), so
+/// the same message is never queued twice for a school.
+model WhatsAppMessage {
+  id          String         @id @default(cuid())
+  schoolId    String
+  /// No foreign key, like collectedById: a message must never block a change
+  /// to the student it was about.
+  studentId   String?
+  kind        WhatsAppKind
+  /// Digits only, with the country code: 919876543210.
+  toPhone     String
+  template    String
+  /// The template's body values, in order.
+  params      Json
+  status      WhatsAppStatus @default(QUEUED)
+  dedupeKey   String
+  /// WhatsApp's message id (wamid), for delivery updates.
+  providerId  String?        @unique
+  error       String?
+  attempts    Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  readAt      DateTime?
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, dedupeKey])
+  @@index([schoolId, createdAt])
+  @@index([status, createdAt])
+  @@map("whatsapp_messages")
+}
+
+/// A phone number that replied STOP. Kora sends from one number for every
+/// school, so opting out stops messages from all of them.
+model WhatsAppOptOut {
+  /// Digits only, with the country code.
+  phone     String   @id
+  createdAt DateTime @default(now())
+
+  @@map("whatsapp_opt_outs")
 }

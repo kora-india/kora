@@ -95,6 +95,7 @@ import * as teachers from "../actions/teachers";
 import * as team from "../actions/team";
 import * as timetable from "../actions/timetable";
 import * as transport from "../actions/transport";
+import * as whatsapp from "../actions/whatsapp";
 
 import * as attendanceRoute from "../../app/api/attendance/route";
 import * as noticesRoute from "../../app/api/notices/route";
@@ -143,6 +144,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   team,
   timetable,
   transport,
+  whatsapp,
 };
 
 const run = Math.random().toString(36).slice(2, 8);
@@ -948,6 +950,17 @@ const CASES: Record<string, Case> = {
     call: () => settings.updateSchoolThemeColor("purple"),
   },
 
+  // whatsapp
+  "whatsapp.updateWhatsAppSettings": {
+    call: () =>
+      whatsapp.updateWhatsAppSettings({
+        waReceipts: true,
+        waDueReminders: true,
+        waOverdueReminders: true,
+        waAbsenceAlerts: true,
+      }),
+  },
+
   // staff
   "staff.createStaff": {
     call: () =>
@@ -1325,6 +1338,12 @@ const NOT_CASES: Record<string, string> = {
     "runs for every school by design; see the cron test below",
   "route:GET /api/cron/apply-late-fees":
     "runs for every school by design; see the cron test below",
+  "route:GET /api/cron/whatsapp":
+    "runs for every school by design; the WhatsApp tests check each school's messages name and reach only its own parents",
+  "route:GET /api/whatsapp/webhook":
+    "Meta's one-time setup check; reads no rows",
+  "route:POST /api/whatsapp/webhook":
+    "signed by Meta, not a login; finds messages by WhatsApp's own id and opt-outs by phone",
 };
 
 // ---------------------------------------------------------------------------

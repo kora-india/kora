@@ -19,6 +19,7 @@ import {
 } from "@/lib/fees/timezone";
 import { actionErrorMessage } from "@/lib/action-errors";
 import { logActivity, money } from "@/lib/activity";
+import { notifyPaymentReceipt } from "@/lib/whatsapp/notify";
 import { paymentMethodLabel } from "@/lib/payment-methods";
 
 const roundMoney = (n: number) => Math.round(n * 100) / 100;
@@ -740,6 +741,9 @@ export async function allocatePayment(rawInput: {
         `cache:${user.schoolId}:students:details:${data.studentId}`,
       ),
     ]);
+    // The parent's WhatsApp receipt, if the school sends them. Never fails
+    // the payment, and goes out after this response.
+    await notifyPaymentReceipt(user.schoolId, result.paymentId);
 
     return {
       success: true,

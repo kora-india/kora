@@ -39,6 +39,10 @@ cp .env.example .env
 | `CRON_SECRET`              | ✅       | `openssl rand -hex 32`. The scheduled jobs refuse to run without it; Vercel sends it to them by itself               |
 | `UPSTASH_REDIS_REST_URL`   | ✅       | Upstash Redis REST URL. Holds sign-in sessions ("Where you're signed in", instant sign-out), rate limits and caching |
 | `UPSTASH_REDIS_REST_TOKEN` | ✅       | The same database's REST token                                                                                       |
+| `WHATSAPP_TOKEN`           | –        | WhatsApp Cloud API: a permanent System User token. Leave unset to turn WhatsApp off (see "WhatsApp" below)           |
+| `WHATSAPP_PHONE_NUMBER_ID` | –        | The sending number's Phone number ID (WhatsApp Manager → API setup), not the phone number itself                     |
+| `WHATSAPP_APP_SECRET`      | –        | The Meta app's secret (App settings → Basic). Checks that delivery updates really come from Meta                     |
+| `WHATSAPP_VERIFY_TOKEN`    | –        | Any random string; type the same one in the app's webhook settings                                                   |
 
 Sessions live in Redis for 7 days. A session Redis vouches for re-reads the user and school from the database every 30 minutes, to catch changes made outside the app (scripts, edits by hand); everything done in the app ends sessions at once. If Redis is unreachable, sign-in still works and the database is checked every 2 minutes instead.
 
@@ -167,6 +171,18 @@ lists both. Each run's log shows under the job.
 2. Copy the **connection string** (Pooled connection for production)
 3. Add `?sslmode=require` if not already present
 4. Set as `DATABASE_URL` in Vercel environment variables
+
+### WhatsApp
+
+Parents get fee receipts, fee reminders and absence alerts from one Kora WhatsApp number. Each school switches each message on in **Settings → WhatsApp**. Nothing is queued or sent until `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` are set.
+
+1. In Meta's App Dashboard, add the **WhatsApp** product to a Business app. For testing, use the free test number: it can message up to five numbers you add as recipients.
+2. Submit the four templates in [docs/whatsapp-templates.md](docs/whatsapp-templates.md), with exactly those names, in the **Utility** category and language **English**. Messages only go out once Meta approves them.
+3. Set the four `WHATSAPP_*` variables above and redeploy.
+4. **Webhook:** WhatsApp → Configuration → Edit. Callback URL `https://www.koraschools.in/api/whatsapp/webhook`, verify token = `WHATSAPP_VERIFY_TOKEN`. Then subscribe to the **messages** field. This brings in delivery ticks and STOP replies.
+5. For production, a System User token (Business Settings → Users → System users) with `whatsapp_business_messaging`, because the dashboard's temporary token expires in a day.
+
+Receipts go out a moment after a payment is recorded. The daily job (`/api/cron/whatsapp`, 11 AM India time) sends due reminders (3 days before the due date), overdue reminders (3 and 10 days after) and that day's absence alerts, and retries anything still waiting. A parent who replies STOP gets nothing more from any school until they reply START.
 
 ---
 

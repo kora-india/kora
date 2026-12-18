@@ -7,6 +7,7 @@ import {
   Bell,
   CalendarRange,
   ListChecks,
+  MessageCircle,
   Server,
   ShieldCheck,
   UserRound,
@@ -40,6 +41,7 @@ const SCHOOL_ADMIN_NAV_ITEMS = [
     icon: ListChecks,
   },
   { label: "Team & Access", href: "/settings/team", icon: ShieldCheck },
+  { label: "WhatsApp", href: "/settings/whatsapp", icon: MessageCircle },
   SCHOOL_NAV_ITEMS[1],
 ];
 
