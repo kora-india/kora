@@ -48,7 +48,7 @@ export async function sendMail(options: {
   html: string;
 }) {
   const from =
-    process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@kora.app";
+    process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@koraschools.in";
   try {
     await getTransporter().sendMail({
       from,

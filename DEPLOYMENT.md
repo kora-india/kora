@@ -32,7 +32,7 @@ cp .env.example .env
 | -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`             | ✅       | Full PostgreSQL connection string. Add `?sslmode=require` for Neon/Supabase                                          |
 | `NEXTAUTH_SECRET`          | ✅       | `openssl rand -base64 32`                                                                                            |
-| `NEXTAUTH_URL`             | ✅       | Your production URL, e.g. `https://schoolos.vercel.app`                                                              |
+| `NEXTAUTH_URL`             | ✅       | Your production URL, e.g. `https://www.koraschools.in`                                                               |
 | `NEXT_PUBLIC_APP_URL`      | ✅       | Same as `NEXTAUTH_URL`                                                                                               |
 | `AUTH_GOOGLE_ID`           | –        | Google sign-in (see "Sign in with Google" below). Leave both unset to hide the button                                |
 | `AUTH_GOOGLE_SECRET`       | –        | The same OAuth client's secret                                                                                       |

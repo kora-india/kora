@@ -25,10 +25,10 @@ export default function SuspendedPage() {
         <div className="flex items-center justify-center gap-2 text-sm">
           <Mail className="w-4 h-4 text-violet-600" />
           <a
-            href="mailto:support@kora.app"
+            href="mailto:support@koraschools.in"
             className="text-violet-600 hover:underline font-medium"
           >
-            support@kora.app
+            support@koraschools.in
           </a>
         </div>
       </div>

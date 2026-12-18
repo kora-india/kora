@@ -151,7 +151,7 @@ export function BillingContent({
             window.location.href = "/dashboard";
           } catch (err: any) {
             toast.error(
-              `${err.message}. If you were charged, contact billing@kora.app with payment ID ${response.razorpay_payment_id}.`,
+              `${err.message}. If you were charged, contact billing@koraschools.in with payment ID ${response.razorpay_payment_id}.`,
               { duration: 15000 },
             );
             setPayingPlan(null);

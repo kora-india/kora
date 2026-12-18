@@ -49,10 +49,10 @@ export default function ExpiredPage() {
         <div className="flex items-center justify-center gap-2 text-sm">
           <Mail className="w-4 h-4 text-violet-600" />
           <a
-            href="mailto:billing@kora.app"
+            href="mailto:billing@koraschools.in"
             className="text-violet-600 hover:underline font-medium"
           >
-            billing@kora.app
+            billing@koraschools.in
           </a>
         </div>
       </div>

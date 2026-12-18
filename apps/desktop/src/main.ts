@@ -9,14 +9,14 @@ let splashWindow: BrowserWindow | null = null;
 const IS_DEV = process.env.NODE_ENV === "development" || !app.isPackaged;
 const BASE_URL =
   process.env.APP_URL ||
-  (IS_DEV ? "http://localhost:3000" : "https://kora-admin-web.vercel.app");
+  (IS_DEV ? "http://localhost:3000" : "https://www.koraschools.in");
 // Direct to /login so the landing page is completely bypassed
 const LOGIN_URL = `${BASE_URL}/login`;
 const APP_ORIGIN = new URL(BASE_URL).origin;
 
 /**
  * Whether a URL belongs to the app (sec 9). Compares parsed origins:
- * a prefix check let "https://kora-admin-web.vercel.app.example.com"
+ * a prefix check let "https://www.koraschools.in.example.com"
  * through.
  */
 function isAppUrl(url: string): boolean {

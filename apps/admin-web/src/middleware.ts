@@ -11,6 +11,11 @@ const PUBLIC_PATHS = [
   "/api/health",
   "/api/auth",
   "/api/cron",
+  // Read by search engines and link previews, which never sign in.
+  "/robots.txt",
+  "/sitemap.xml",
+  "/opengraph-image",
+  "/twitter-image",
 ];
 
 function isPublic(pathname: string) {

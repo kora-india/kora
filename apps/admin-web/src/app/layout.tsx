@@ -5,15 +5,24 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import "./globals.css";
 
+import { Providers } from "@/components/providers";
+import { SHARE_OPEN_GRAPH, SITE, SITE_URL } from "@/lib/site";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Kora — School Management Platform",
+    default: SITE.title,
     template: "%s | Kora",
   },
-  description: "Premium multi-tenant School Management SaaS",
+  description: SITE.description,
+  applicationName: SITE.name,
+  openGraph: SHARE_OPEN_GRAPH,
+  twitter: {
+    card: "summary_large_image",
+    title: SITE.shareTitle,
+    description: SITE.shareDescription,
+  },
 };
-
-import { Providers } from "@/components/providers";
 
 export default function RootLayout({
   children,

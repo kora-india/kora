@@ -46,6 +46,11 @@ export const BUSINESS = {
   name: "Kora School Software",
   address:
     "01, Durga Maidan, School Road, Gamharia, Jamshedpur, Jharkhand 832108",
+  /** The same address in parts, for search engines. */
+  street: "01, Durga Maidan, School Road, Gamharia",
+  city: "Jamshedpur",
+  state: "Jharkhand",
+  pin: "832108",
   phone: "+91 93047 38536",
   phoneHref: "tel:+919304738536",
 };

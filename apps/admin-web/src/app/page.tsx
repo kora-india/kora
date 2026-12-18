@@ -11,6 +11,60 @@ import { FaqSection } from "@/components/landing/faq-section";
 import { CtaBand } from "@/components/landing/cta-band";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { getPlanCatalog } from "@/lib/plan-catalog";
+import { BUSINESS } from "@/components/landing/landing-content";
+import { SHARE_OPEN_GRAPH, SITE, SITE_URL } from "@/lib/site";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: { absolute: SITE.title },
+  alternates: { canonical: "/" },
+  openGraph: { ...SHARE_OPEN_GRAPH, url: "/" },
+};
+
+/**
+ * Who runs the site, for Google: the business behind Kora (name and address
+ * as on its Udyam certificate) and the product itself. Lets a search for
+ * "Kora School Software" show the right name, logo and address.
+ */
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: SITE.name,
+      legalName: BUSINESS.name,
+      url: SITE_URL,
+      logo: `${SITE_URL}/kora-icon.png`,
+      telephone: BUSINESS.phone,
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: BUSINESS.street,
+        addressLocality: BUSINESS.city,
+        addressRegion: BUSINESS.state,
+        postalCode: BUSINESS.pin,
+        addressCountry: "IN",
+      },
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: SITE.name,
+      url: SITE_URL,
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: SITE.name,
+      url: SITE_URL,
+      description: SITE.description,
+      applicationCategory: "BusinessApplication",
+      applicationSubCategory: "School management software",
+      operatingSystem: "Web, Windows, macOS, Android, iOS",
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+  ],
+};
 
 // Plans come from the database: rebuilt when the super admin saves a plan
 // (see updatePlan), and at least every five minutes.
@@ -36,6 +90,11 @@ export default async function Home() {
   const plans = await getPlanCatalog();
   return (
     <div className="min-h-screen overflow-x-hidden bg-white font-sans text-slate-900 antialiased selection:bg-violet-200 selection:text-violet-950">
+      <script
+        type="application/ld+json"
+        // Built from constants above, not user input.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       <LandingNav />
       <main>
         <HeroSection />
