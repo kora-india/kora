@@ -430,7 +430,27 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <div className="mt-8 text-center">
+          <p className="mt-6 text-center text-xs leading-relaxed text-muted-foreground">
+            By creating an account you agree to our{" "}
+            <Link
+              href="/terms"
+              target="_blank"
+              className="text-violet-600 hover:underline"
+            >
+              terms of service
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/privacy"
+              target="_blank"
+              className="text-violet-600 hover:underline"
+            >
+              privacy policy
+            </Link>
+            .
+          </p>
+
+          <div className="mt-6 text-center">
             <p className="text-sm text-muted-foreground">
               Already have an account?{" "}
               <Link

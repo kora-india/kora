@@ -29,11 +29,11 @@ import {
 } from "@/lib/plans";
 
 export const NAV_LINKS = [
-  { label: "Features", href: "#features" },
-  { label: "Modules", href: "#modules" },
-  { label: "How it works", href: "#how-it-works" },
-  { label: "Pricing", href: "#pricing" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Features", href: "/#features" },
+  { label: "Modules", href: "/#modules" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "Pricing", href: "/#pricing" },
+  { label: "FAQ", href: "/#faq" },
 ];
 
 /**
@@ -53,6 +53,13 @@ export const BUSINESS = {
   pin: "832108",
   phone: "+91 93047 38536",
   phoneHref: "tel:+919304738536",
+  /**
+   * Where people write to us; the privacy policy and terms name it. The
+   * koraschools.in domain can't receive mail yet, so this is the address on
+   * the Udyam certificate. Switch it to support@koraschools.in once that
+   * address forwards somewhere.
+   */
+  email: "korahubindia@gmail.com",
 };
 
 /** The trial, described with the live plan catalogue (`getPlanCatalog()`). */

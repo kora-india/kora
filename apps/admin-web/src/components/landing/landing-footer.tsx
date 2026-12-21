@@ -69,8 +69,16 @@ export function LandingFooter() {
               {BUSINESS.phone}
             </a>
           </address>
-          <p>
-            © {new Date().getFullYear()} {BUSINESS.name}. All rights reserved.
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            <span>
+              © {new Date().getFullYear()} {BUSINESS.name}. All rights reserved.
+            </span>
+            <Link href="/privacy" className="hover:text-violet-700">
+              Privacy policy
+            </Link>
+            <Link href="/terms" className="hover:text-violet-700">
+              Terms of service
+            </Link>
           </p>
         </div>
       </div>

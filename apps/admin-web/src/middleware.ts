@@ -13,6 +13,9 @@ const PUBLIC_PATHS = [
   "/api/cron",
   // Meta's delivery updates; checked by signature, not by login.
   "/api/whatsapp/webhook",
+  // Linked from Google's and Meta's consent screens, and from sign-up.
+  "/privacy",
+  "/terms",
   // Read by search engines and link previews, which never sign in.
   "/robots.txt",
   "/sitemap.xml",
