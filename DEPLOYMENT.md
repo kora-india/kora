@@ -28,21 +28,24 @@ Copy the example and fill in real values:
 cp .env.example .env
 ```
 
-| Variable                   | Required | Notes                                                                                                                |
-| -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`             | ✅       | Full PostgreSQL connection string. Add `?sslmode=require` for Neon/Supabase                                          |
-| `NEXTAUTH_SECRET`          | ✅       | `openssl rand -base64 32`                                                                                            |
-| `NEXTAUTH_URL`             | ✅       | Your production URL, e.g. `https://www.koraschools.in`                                                               |
-| `NEXT_PUBLIC_APP_URL`      | ✅       | Same as `NEXTAUTH_URL`                                                                                               |
-| `AUTH_GOOGLE_ID`           | –        | Google sign-in (see "Sign in with Google" below). Leave both unset to hide the button                                |
-| `AUTH_GOOGLE_SECRET`       | –        | The same OAuth client's secret                                                                                       |
-| `CRON_SECRET`              | ✅       | `openssl rand -hex 32`. The scheduled jobs refuse to run without it; Vercel sends it to them by itself               |
-| `UPSTASH_REDIS_REST_URL`   | ✅       | Upstash Redis REST URL. Holds sign-in sessions ("Where you're signed in", instant sign-out), rate limits and caching |
-| `UPSTASH_REDIS_REST_TOKEN` | ✅       | The same database's REST token                                                                                       |
-| `WHATSAPP_TOKEN`           | –        | WhatsApp Cloud API: a permanent System User token. Leave unset to turn WhatsApp off (see "WhatsApp" below)           |
-| `WHATSAPP_PHONE_NUMBER_ID` | –        | The sending number's Phone number ID (WhatsApp Manager → API setup), not the phone number itself                     |
-| `WHATSAPP_APP_SECRET`      | –        | The Meta app's secret (App settings → Basic). Checks that delivery updates really come from Meta                     |
-| `WHATSAPP_VERIFY_TOKEN`    | –        | Any random string; type the same one in the app's webhook settings                                                   |
+| Variable                   | Required | Notes                                                                                                                          |
+| -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`             | ✅       | Full PostgreSQL connection string. Add `?sslmode=require` for Neon/Supabase                                                    |
+| `NEXTAUTH_SECRET`          | ✅       | `openssl rand -base64 32`                                                                                                      |
+| `NEXTAUTH_URL`             | ✅       | Your production URL, e.g. `https://www.koraschools.in`                                                                         |
+| `NEXT_PUBLIC_APP_URL`      | ✅       | Same as `NEXTAUTH_URL`                                                                                                         |
+| `AUTH_GOOGLE_ID`           | –        | Google sign-in (see "Sign in with Google" below). Leave both unset to hide the button                                          |
+| `AUTH_GOOGLE_SECRET`       | –        | The same OAuth client's secret                                                                                                 |
+| `CRON_SECRET`              | ✅       | `openssl rand -hex 32`. The scheduled jobs refuse to run without it; Vercel sends it to them by itself                         |
+| `UPSTASH_REDIS_REST_URL`   | ✅       | Upstash Redis REST URL. Holds sign-in sessions ("Where you're signed in", instant sign-out), rate limits and caching           |
+| `UPSTASH_REDIS_REST_TOKEN` | ✅       | The same database's REST token                                                                                                 |
+| `RESEND_API_KEY`           | ✅       | Resend API key (resend.com → API Keys, "Sending access"). Sends sign-up codes, login details, password resets and salary slips |
+| `EMAIL_FROM`               | –        | Sender, default `Kora <no-reply@koraschools.in>`. Its domain must be verified in Resend → Domains                              |
+| `EMAIL_REPLY_TO`           | –        | Where replies go, e.g. `korahubindia@gmail.com`. koraschools.in can't receive mail, so set this                                |
+| `WHATSAPP_TOKEN`           | –        | WhatsApp Cloud API: a permanent System User token. Leave unset to turn WhatsApp off (see "WhatsApp" below)                     |
+| `WHATSAPP_PHONE_NUMBER_ID` | –        | The sending number's Phone number ID (WhatsApp Manager → API setup), not the phone number itself                               |
+| `WHATSAPP_APP_SECRET`      | –        | The Meta app's secret (App settings → Basic). Checks that delivery updates really come from Meta                               |
+| `WHATSAPP_VERIFY_TOKEN`    | –        | Any random string; type the same one in the app's webhook settings                                                             |
 
 Sessions live in Redis for 7 days. A session Redis vouches for re-reads the user and school from the database every 30 minutes, to catch changes made outside the app (scripts, edits by hand); everything done in the app ends sessions at once. If Redis is unreachable, sign-in still works and the database is checked every 2 minutes instead.
 

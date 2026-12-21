@@ -38,6 +38,9 @@ if (!process.env.DIRECT_URL) {
   process.env.DIRECT_URL = process.env.DATABASE_URL;
 }
 
+// Tests never reach Resend: email goes through the mocked SMTP transport.
+process.env.RESEND_API_KEY = "";
+
 // Set default test SMTP variables
 process.env.SMTP_HOST = process.env.SMTP_HOST || "smtp.test.example.com";
 process.env.SMTP_PORT = process.env.SMTP_PORT || "587";

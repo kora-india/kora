@@ -48,12 +48,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const hasSmtp = isMailConfigured();
+    const hasMail = isMailConfigured();
 
-    // In production, fail early if SMTP is missing
-    if (process.env.NODE_ENV === "production" && !hasSmtp) {
+    // In production, fail early if email (Resend or SMTP) is missing
+    if (process.env.NODE_ENV === "production" && !hasMail) {
       authLogger.error(
-        "SMTP service is unconfigured in production environment",
+        "Email is unconfigured in production: set RESEND_API_KEY",
       );
       return NextResponse.json(
         {
@@ -95,16 +95,16 @@ export async function POST(req: Request) {
       },
     });
 
-    // Log OTP to server console in development or if SMTP is not configured
-    if (process.env.NODE_ENV === "development" || !hasSmtp) {
+    // Log OTP to server console in development or if email is not configured
+    if (process.env.NODE_ENV === "development" || !hasMail) {
       authLogger.info(
         { email: normalizedEmail, otpMasked: "***" },
         `[DEV OTP Generated] Verification code issued for ${normalizedEmail}`,
       );
     }
 
-    // Send email using Nodemailer if SMTP credentials are provided
-    if (hasSmtp) {
+    // Send the code by email (Resend, or SMTP as a fallback)
+    if (hasMail) {
       const htmlTemplate = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px;">
           <h2 style="color: #6d28d9; text-align: center;">Welcome to Kora!</h2>

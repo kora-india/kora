@@ -14,6 +14,8 @@ interface Feature {
   name: string;
   /** Every entry must be set; "A|B" means either. */
   vars: string[];
+  /** Another complete set that works instead of `vars`. */
+  orVars?: string[];
   /** What breaks without it. */
   effect: string;
 }
@@ -34,8 +36,10 @@ const FEATURES: Feature[] = [
     effect: "monthly fees and late fees won't be generated",
   },
   {
-    name: "Email (SMTP)",
-    vars: ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD|SMTP_PASS"],
+    name: "Email",
+    vars: ["RESEND_API_KEY"],
+    // SMTP still works, and the end-to-end tests use it.
+    orVars: ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD|SMTP_PASS"],
     effect: "sign-up codes, password resets and salary slips can't be sent",
   },
   {
@@ -118,6 +122,7 @@ export function checkEnv(env: Env = process.env) {
   }
 
   for (const feature of FEATURES) {
+    if (feature.orVars?.every((v) => isSet(env, v))) continue;
     const missing = feature.vars.filter((v) => !isSet(env, v));
     if (missing.length > 0) {
       warnings.push(

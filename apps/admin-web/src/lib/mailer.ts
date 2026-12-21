@@ -5,9 +5,13 @@ let transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 let warnedLegacyPassword = false;
 
 /**
- * The one mailer for every email (U5): OTPs, password resets and salary
- * slips. The password is SMTP_PASSWORD; SMTP_PASS, which the OTP route and CI
- * used to read, still works but logs a warning.
+ * The one mailer for every email (U5): OTPs, login details, password resets
+ * and salary slips.
+ *
+ * Production sends through Resend's API when RESEND_API_KEY is set. SMTP is
+ * the fallback, which the end-to-end tests use to catch mail on a local
+ * server. The SMTP password is SMTP_PASSWORD; SMTP_PASS still works but logs
+ * a warning.
  */
 function smtpPassword() {
   const { SMTP_PASSWORD, SMTP_PASS } = process.env;
@@ -18,18 +22,26 @@ function smtpPassword() {
   return SMTP_PASSWORD || SMTP_PASS;
 }
 
-export function isMailConfigured() {
+function resendKey() {
+  return process.env.RESEND_API_KEY?.trim() || "";
+}
+
+function isSmtpConfigured() {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER } = process.env;
   return Boolean(SMTP_HOST && SMTP_PORT && SMTP_USER && smtpPassword());
+}
+
+export function isMailConfigured() {
+  return Boolean(resendKey()) || isSmtpConfigured();
 }
 
 function getTransporter() {
   if (transporter) return transporter;
 
   const { SMTP_HOST, SMTP_PORT, SMTP_USER } = process.env;
-  if (!isMailConfigured()) {
+  if (!isSmtpConfigured()) {
     throw new Error(
-      "SMTP is not configured — set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD",
+      "Email is not configured — set RESEND_API_KEY, or SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD",
     );
   }
 
@@ -42,20 +54,80 @@ function getTransporter() {
   return transporter;
 }
 
+/**
+ * Who emails come from. The address's domain must be verified in Resend
+ * (koraschools.in). EMAIL_FROM wins; SMTP_FROM is the older name.
+ */
+function fromAddress() {
+  return (
+    process.env.EMAIL_FROM?.trim() ||
+    process.env.SMTP_FROM?.trim() ||
+    (resendKey() ? "" : process.env.SMTP_USER) ||
+    "Kora <no-reply@koraschools.in>"
+  );
+}
+
+/**
+ * Where replies go. koraschools.in can't receive mail yet, so without this
+ * a reply to no-reply@ would bounce. Optional.
+ */
+function replyTo() {
+  return process.env.EMAIL_REPLY_TO?.trim() || undefined;
+}
+
+const RESEND_URL = "https://api.resend.com/emails";
+
+async function sendWithResend(options: {
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+  replyTo?: string;
+}) {
+  const res = await fetch(RESEND_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${resendKey()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: options.from,
+      to: [options.to],
+      subject: options.subject,
+      html: options.html,
+      ...(options.replyTo ? { reply_to: options.replyTo } : {}),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    // Resend explains itself in `message`, e.g. an unverified domain.
+    const body = (await res.json().catch(() => null)) as {
+      message?: string;
+    } | null;
+    throw new Error(
+      `Resend ${res.status}: ${body?.message || res.statusText || "request failed"}`,
+    );
+  }
+}
+
 export async function sendMail(options: {
   to: string;
   subject: string;
   html: string;
 }) {
-  const from =
-    process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@koraschools.in";
+  const from = fromAddress();
   try {
-    await getTransporter().sendMail({
-      from,
-      to: options.to,
-      subject: options.subject,
-      html: options.html,
-    });
+    if (resendKey()) {
+      await sendWithResend({ ...options, from, replyTo: replyTo() });
+    } else {
+      await getTransporter().sendMail({
+        from,
+        to: options.to,
+        subject: options.subject,
+        html: options.html,
+        ...(replyTo() ? { replyTo: replyTo() } : {}),
+      });
+    }
     return { success: true };
   } catch (e: any) {
     logger.error("Failed to send email", {

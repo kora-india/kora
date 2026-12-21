@@ -42,6 +42,20 @@ describe("environment check (sec 9)", () => {
   });
 });
 
+describe("email settings", () => {
+  it("is happy with only a Resend key", () => {
+    const { warnings } = checkEnv({ ...base, RESEND_API_KEY: "re_test" });
+    expect(warnings.some((w) => w.startsWith("Email"))).toBe(false);
+  });
+
+  it("asks for the Resend key when neither Resend nor SMTP is set", () => {
+    const { warnings } = checkEnv(base);
+    expect(warnings.find((w) => w.startsWith("Email"))).toMatch(
+      /^Email: RESEND_API_KEY not set, so sign-up codes/,
+    );
+  });
+});
+
 describe("client IP (sec 9)", () => {
   const saved = { ...process.env };
   afterEach(() => {

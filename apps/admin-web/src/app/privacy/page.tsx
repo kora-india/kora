@@ -205,8 +205,7 @@ export default function PrivacyPage() {
             people who choose it.
           </li>
           <li>
-            <strong>Our email provider</strong>: delivers the emails listed
-            above.
+            <strong>Resend</strong>: delivers the emails listed above.
           </li>
           <li>
             <strong>Sentry</strong>: receives error reports so we can fix
