@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Image from "next/image";
 import { Eye, EyeOff } from "lucide-react";
+import { Kori } from "@schoolos/ui/kori";
 import {
   GoogleSignInButton,
   teacherAuthError,
@@ -54,7 +55,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-violet-50 to-indigo-50 dark:from-gray-950 dark:to-gray-900 px-5">
       <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-10">
+        <div className="relative flex flex-col items-center mb-10">
+          <Kori pose="hello" width={112} className="absolute -top-8 -right-2" />
           <Image
             src="/icon-192.png"
             alt="Kora"
