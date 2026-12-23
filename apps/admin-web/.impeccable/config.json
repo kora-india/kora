@@ -1,0 +1,15 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": ["src/components/auth/auth-shell.tsx"],
+        "createdAt": "2026-12-23T14:59:33.055Z",
+        "reason": "user requested: supplied a screenshot of the existing violet-gradient Kora login panel as the target design for login and register"
+      }
+    ]
+  }
+}
