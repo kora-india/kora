@@ -6,3 +6,4 @@ export * from "./components/data-table";
 export * from "./components/skeleton";
 export * from "./components/empty-state";
 export * from "./components/avatar";
+export * from "./components/kori";

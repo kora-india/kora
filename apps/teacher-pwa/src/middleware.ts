@@ -31,9 +31,10 @@ export default auth((req) => {
 });
 
 export const config = {
-  // sw.js and manifest.json must load before sign-in (U8).
+  // sw.js and manifest.json must load before sign-in (U8), and so must
+  // pictures: the service worker saves Kori for offline use at install.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|.*\\.png$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|.*\\.(?:png|svg)$).*)",
   ],
   // Next.js 15.2+ supports Node.js middleware runtime (experimental).
   runtime: "nodejs",

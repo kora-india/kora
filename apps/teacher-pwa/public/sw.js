@@ -8,7 +8,20 @@ const VERSION = "v1";
 const PAGES = `kora-pages-${VERSION}`;
 const ASSETS = `kora-assets-${VERSION}`;
 
-self.addEventListener("install", () => self.skipWaiting());
+// Pictures shown only while offline never get loaded online, so the
+// cache-on-first-use rule below would never keep them: fetch them up front.
+const OFFLINE_ASSETS = ["/mascot/kori-offline.svg"];
+
+self.addEventListener("install", (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches
+      .open(ASSETS)
+      .then((c) => c.addAll(OFFLINE_ASSETS))
+      // A failed fetch must not stop the worker installing.
+      .catch(() => {}),
+  );
+});
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
