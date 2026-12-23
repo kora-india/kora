@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Kori } from "@schoolos/ui";
 import {
   Plus,
   Pencil,
@@ -233,8 +234,8 @@ export function AssignmentsContent({
         </AnimatePresence>
 
         {assignments.length === 0 && (
-          <div className="col-span-full h-40 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-            <BookOpen className="w-8 h-8 opacity-30" />
+          <div className="col-span-full py-10 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+            <Kori pose="sleeping" width={128} />
             <p className="text-xs">No assignments yet</p>
           </div>
         )}

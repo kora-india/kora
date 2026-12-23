@@ -2,16 +2,8 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  BookOpen,
-  Loader2,
-  Award,
-  X,
-  Check,
-} from "lucide-react";
+import { Kori } from "@schoolos/ui";
+import { Plus, Pencil, Trash2, Loader2, Award, X, Check } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -366,9 +358,7 @@ export function ClassesContent({
 
         {classes.length === 0 && (
           <div className="col-span-full flex flex-col items-center justify-center py-16 px-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
-              <BookOpen className="w-6 h-6 text-muted-foreground opacity-50" />
-            </div>
+            <Kori pose="sleeping" width={128} className="mb-3" />
             <p className="text-sm font-semibold mb-1">No classes yet</p>
             <p className="text-xs text-muted-foreground mb-4 max-w-xs">
               Create your first class to start organizing students and sections.

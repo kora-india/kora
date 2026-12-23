@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { Kori } from "@schoolos/ui";
 import {
   Bus,
   Truck,
@@ -937,7 +938,11 @@ export function TransportContent({
               <div id="tour-transport-students" className="pt-2 space-y-4">
                 {processedEnrollments.length === 0 ? (
                   <div className="text-center py-16 bg-muted/20 border border-border rounded-xl p-8">
-                    <Users className="h-12 w-12 text-muted-foreground/40 mx-auto mb-3" />
+                    <Kori
+                      pose="sleeping"
+                      width={128}
+                      className="block mx-auto mb-3"
+                    />
                     <h3 className="text-lg font-bold text-foreground">
                       No students allocated to transport
                     </h3>

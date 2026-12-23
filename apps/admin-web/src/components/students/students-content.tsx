@@ -2,13 +2,13 @@
 
 import { useState, useMemo, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
+import { Kori } from "@schoolos/ui";
 import {
   Plus,
   Search,
   Pencil,
   Trash2,
   MoreVertical,
-  Users,
   Upload,
   Download,
   ArrowUpDown,
@@ -982,9 +982,11 @@ export function StudentsContent({
                 <tr>
                   <td colSpan={(canEdit ? 7 : 6) + listFields.length}>
                     <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-                      <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
-                        <Users className="w-6 h-6 text-muted-foreground opacity-50" />
-                      </div>
+                      <Kori
+                        pose={hasActiveFilters ? "thinking" : "sleeping"}
+                        width={128}
+                        className="mb-3"
+                      />
                       <p className="text-sm font-semibold mb-1">
                         {hasActiveFilters
                           ? "No students match your filters"

@@ -6,6 +6,7 @@ import { getPermissions } from "@/lib/permissions";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
+import { Kori } from "@schoolos/ui/kori";
 import { getTeacherSections } from "@/lib/teacher-sections";
 
 export const dynamic = "force-dynamic";
@@ -107,6 +108,7 @@ export default async function AttendancePage() {
         ))}
         {records.length === 0 && (
           <div className="text-center py-16 text-muted-foreground">
+            <Kori pose="sleeping" width={144} className="block mx-auto mb-3" />
             <p className="text-sm">No attendance records yet</p>
           </div>
         )}

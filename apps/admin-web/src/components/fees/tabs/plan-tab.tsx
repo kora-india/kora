@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Kori } from "@schoolos/ui";
 import {
   AlertTriangle,
   Bus,
@@ -500,6 +501,7 @@ export function PlanTab({
 
         {heads.length === 0 ? (
           <div className="rounded-xl border border-dashed p-8 text-center space-y-3">
+            <Kori pose="sleeping" width={128} className="block mx-auto" />
             <p className="font-semibold">No fee heads yet</p>
             <p className="text-sm text-muted-foreground">
               Add the fees your school charges, like Tuition Fee, Computer Fee

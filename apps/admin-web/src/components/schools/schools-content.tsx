@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
+import { Kori } from "@schoolos/ui";
 import {
   Building2,
   Plus,
@@ -382,9 +383,11 @@ export function SchoolsContent({ schools, planNames }: SchoolsContentProps) {
               <tr>
                 <td colSpan={7}>
                   <div className="flex flex-col items-center justify-center py-16 text-center">
-                    <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
-                      <Building2 className="w-6 h-6 text-muted-foreground opacity-50" />
-                    </div>
+                    <Kori
+                      pose={search ? "thinking" : "sleeping"}
+                      width={128}
+                      className="mb-3"
+                    />
                     <p className="text-sm font-semibold mb-1">
                       {search
                         ? "No schools match your search"

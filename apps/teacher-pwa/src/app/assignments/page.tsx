@@ -6,6 +6,7 @@ import { getPermissions } from "@/lib/permissions";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
+import { Kori } from "@schoolos/ui/kori";
 
 export default async function AssignmentsPage() {
   const session = await auth();
@@ -46,6 +47,7 @@ export default async function AssignmentsPage() {
       <div className="p-4 space-y-3">
         {assignments.length === 0 ? (
           <div className="text-center py-16">
+            <Kori pose="sleeping" width={144} className="block mx-auto mb-3" />
             <p className="text-sm text-muted-foreground">No assignments yet</p>
             <p className="text-xs text-muted-foreground mt-1">
               Tap + to create one

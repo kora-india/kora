@@ -5,6 +5,7 @@ import { useQueryState } from "@/hooks/use-query-state";
 import { getExamMarksSheet, saveBatchMarks } from "@/lib/actions/exams";
 import { calculateSubjectGrade } from "@/lib/grading";
 import { toast } from "sonner";
+import { Kori } from "@schoolos/ui";
 import {
   BookOpen,
   Save,
@@ -510,6 +511,7 @@ export function MarksEntryTab({
           </div>
         ) : !sheetData || sheetData.students.length === 0 ? (
           <div className="text-center py-12 border rounded-2xl bg-muted/10 text-muted-foreground text-xs">
+            <Kori pose="sleeping" width={112} className="block mx-auto mb-3" />
             No students found in the selected class / section.
           </div>
         ) : (

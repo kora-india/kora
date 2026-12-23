@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Tag, Button, Tooltip, Popconfirm, Empty } from "antd";
+import { Kori } from "@schoolos/ui";
 import {
   Plus,
   Edit2,
@@ -60,7 +61,10 @@ export function TimetableGrid({
   if (periods.length === 0) {
     return (
       <div className="bg-card border rounded-2xl p-12 text-center">
-        <Empty description="No timetable periods configured. Open Period Settings to set up your school bell schedule." />
+        <Empty
+          image={<Kori pose="sleeping" width={120} />}
+          description="No timetable periods configured. Open Period Settings to set up your school bell schedule."
+        />
       </div>
     );
   }

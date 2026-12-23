@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Kori } from "@schoolos/ui";
 import {
   Plus,
   Search,
@@ -529,9 +530,11 @@ export function TeachersContent({
 
           {filteredTeachers.length === 0 && (
             <div className="col-span-full flex flex-col items-center justify-center py-16 px-4 text-center border rounded-xl bg-card">
-              <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
-                <GraduationCap className="w-6 h-6 text-muted-foreground opacity-50" />
-              </div>
+              <Kori
+                pose={search ? "thinking" : "sleeping"}
+                width={128}
+                className="mb-3"
+              />
               <p className="text-sm font-semibold mb-1">
                 {search
                   ? "No teachers match your search"
@@ -710,9 +713,15 @@ export function TeachersContent({
 
           {filteredStaff.length === 0 && (
             <div className="col-span-full flex flex-col items-center justify-center py-16 px-4 text-center border rounded-xl bg-card">
-              <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
-                <Briefcase className="w-6 h-6 text-muted-foreground opacity-50" />
-              </div>
+              <Kori
+                pose={
+                  search || selectedOccupation !== "ALL"
+                    ? "thinking"
+                    : "sleeping"
+                }
+                width={128}
+                className="mb-3"
+              />
               <p className="text-sm font-semibold mb-1">
                 {search || selectedOccupation !== "ALL"
                   ? "No staff members match your criteria"
