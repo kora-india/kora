@@ -15,6 +15,7 @@ import {
   HelpCircle,
   Sparkles,
   RotateCcw,
+  X,
 } from "lucide-react";
 import { Select } from "antd";
 import { useConfirm } from "@/components/ui/use-confirm";
@@ -29,6 +30,17 @@ function isInvalidMark(value: string, maxMarks: number): boolean {
     n < 0 ||
     n > maxMarks ||
     Math.round(n * 100) !== n * 100
+  );
+}
+
+/** Every student on the sheet has a mark or is marked absent. */
+function isSheetComplete(
+  entries: Record<string, { marksObtained: string; isAbsent: boolean }>,
+): boolean {
+  const rows = Object.values(entries);
+  return (
+    rows.length > 0 &&
+    rows.every((e) => e.isAbsent || e.marksObtained.trim() !== "")
   );
 }
 
@@ -83,6 +95,16 @@ export function MarksEntryTab({
   // What was loaded, to save only changed rows and detect unsaved edits.
   const [originalEntries, setOriginalEntries] = useState<typeof entries>({});
   const [loadedAt, setLoadedAt] = useState<string | undefined>();
+  // Set when a save fills the sheet's last mark: Kori's "all marks are in" card.
+  const [allMarksIn, setAllMarksIn] = useState<{
+    subject: string;
+    where: string;
+    students: number;
+    absent: number;
+  } | null>(null);
+  useEffect(() => {
+    setAllMarksIn(null);
+  }, [selectedExamId, selectedClassId, selectedSectionId, selectedSubjectId]);
 
   const isLocked = readOnly || Boolean(sheetData?.examSubject?.isPublished);
   const maxMarksValue = Number(sheetData?.examSubject?.maxMarks ?? 0);
@@ -196,8 +218,12 @@ export function MarksEntryTab({
     }
   }, [selectedSubjectId, selectedSectionId]);
 
+  // One tick later: picking a class also sets the section and subject in the
+  // URL, and Next.js drops a server action sent in the same burst of URL
+  // updates, which left the sheet loading forever.
   useEffect(() => {
-    loadMarksheet();
+    const timer = setTimeout(loadMarksheet, 0);
+    return () => clearTimeout(timer);
   }, [loadMarksheet]);
 
   // Quick state mutator
@@ -260,6 +286,9 @@ export function MarksEntryTab({
     });
     if (!ok) return;
 
+    // Celebrate only the save that completes the sheet, not later edits to it.
+    const completesSheet =
+      !isSheetComplete(originalEntries) && isSheetComplete(entries);
     setSaving(true);
     try {
       const payload = changedStudentIds.map((studentId) => {
@@ -287,6 +316,21 @@ export function MarksEntryTab({
       toast.success(
         `Saved marks for ${res.savedCount} student${res.savedCount === 1 ? "" : "s"}`,
       );
+      if (completesSheet) {
+        const rows = Object.values(entries);
+        const section =
+          selectedSectionId === "all"
+            ? "all sections"
+            : `Section ${activeClass?.sections?.find((s: any) => s.id === selectedSectionId)?.name ?? ""}`;
+        setAllMarksIn({
+          subject: sheetData.examSubject.subjectName,
+          where: `${activeClass?.name ?? "This class"}, ${section}`,
+          students: rows.length,
+          absent: rows.filter((e) => e.isAbsent).length,
+        });
+      } else if (!isSheetComplete(entries)) {
+        setAllMarksIn(null);
+      }
       loadMarksheet();
     } catch (err: any) {
       toast.error(err.message || "Failed to save marks");
@@ -487,6 +531,36 @@ export function MarksEntryTab({
               Results for this exam are published, so these marks are read-only.
               Unpublish the exam to change them.
             </span>
+          </div>
+        )}
+
+        {allMarksIn && (
+          <div
+            role="status"
+            className="flex items-center gap-4 rounded-2xl border border-violet-200 bg-violet-50 py-3 pl-3 pr-4 dark:border-violet-900 dark:bg-violet-950/40"
+          >
+            <Kori pose="celebrate" width={96} className="shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-foreground">
+                Shabash! All marks are in for {allMarksIn.subject}.
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {allMarksIn.where}: {allMarksIn.students}{" "}
+                {allMarksIn.students === 1 ? "student" : "students"}
+                {allMarksIn.absent > 0
+                  ? `, ${allMarksIn.absent} marked absent`
+                  : ""}
+                .
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAllMarksIn(null)}
+              aria-label="Dismiss"
+              className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition hover:bg-violet-100 hover:text-foreground dark:hover:bg-violet-900/40"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, CheckCircle, CloudOff, Send, XCircle } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { Kori } from "@schoolos/ui/kori";
 import {
   enqueue,
   findQueued,
@@ -81,6 +82,80 @@ function DayStatus({
   );
 }
 
+/** Kori's "done" moment after a class's attendance is first saved for the day. */
+function AttendanceSent({
+  className,
+  sectionName,
+  date,
+  present,
+  absent,
+  canChangeSection,
+  leaving,
+  onHome,
+}: Readonly<{
+  className: string;
+  sectionName: string;
+  date: string;
+  present: number;
+  absent: number;
+  canChangeSection: boolean;
+  leaving: boolean;
+  onHome: () => void;
+}>) {
+  const reduceMotion = useReducedMotion();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
+
+  return (
+    <div className="max-w-lg mx-auto min-h-[75dvh] flex flex-col items-center justify-center px-6 py-10 text-center">
+      <motion.div
+        initial={reduceMotion ? false : { y: 24, rotate: -10, scale: 0.9 }}
+        animate={{ y: 0, rotate: 0, scale: 1 }}
+        transition={{ type: "spring", stiffness: 260, damping: 16 }}
+      >
+        <Kori pose="celebrate" width={200} />
+      </motion.div>
+      <h1
+        ref={headingRef}
+        tabIndex={-1}
+        className="mt-4 text-xl font-bold outline-none"
+      >
+        Shabash! Attendance saved.
+      </h1>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {className}, Section {sectionName}, {dayLabel(date)}
+      </p>
+      <div className="flex gap-2 mt-4">
+        <span className="flex items-center gap-1 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 px-3 py-1 rounded-full text-xs font-semibold">
+          <CheckCircle className="w-3.5 h-3.5" />
+          {present} present
+        </span>
+        <span className="flex items-center gap-1 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 px-3 py-1 rounded-full text-xs font-semibold">
+          <XCircle className="w-3.5 h-3.5" />
+          {absent} absent
+        </span>
+      </div>
+      <div className="w-full max-w-xs mt-8 space-y-2">
+        <button
+          onClick={onHome}
+          disabled={leaving}
+          className="w-full py-3.5 bg-violet-600 text-white rounded-2xl font-semibold text-sm hover:bg-violet-700 transition-colors active:scale-[0.98] disabled:opacity-50"
+        >
+          {leaving ? "Opening home..." : "Back to home"}
+        </button>
+        {canChangeSection && (
+          <Link
+            href="/attendance/take"
+            className="block w-full py-3 rounded-2xl text-sm font-semibold text-violet-700 dark:text-violet-300 hover:bg-muted transition-colors"
+          >
+            Take another section
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function AttendanceTaker({
   students,
   classId,
@@ -104,6 +179,10 @@ export function AttendanceTaker({
   });
   const savedCount = Object.keys(existingAttendance).length;
   const [queuedHere, setQueuedHere] = useState(false);
+  // Set once the day's first save goes through: shows Kori's done screen.
+  const [sent, setSent] = useState<{ present: number; absent: number } | null>(
+    null,
+  );
   // A page kept for offline use may be from an earlier day.
   const [isStale, setIsStale] = useState(false);
 
@@ -141,6 +220,12 @@ export function AttendanceTaker({
     setAttendance(all);
   };
 
+  const goHome = () =>
+    startTransition(() => {
+      router.push("/");
+      router.refresh();
+    });
+
   const handleSubmit = async () => {
     const payload: AttendancePayload = {
       classId,
@@ -166,11 +251,13 @@ export function AttendanceTaker({
     const result = await sendAttendance(payload);
     setIsSending(false);
     if (result.ok) {
-      toast.success("Attendance saved");
-      startTransition(() => {
-        router.push("/");
-        router.refresh();
-      });
+      // The day's first save is a finished job: Kori marks it. Re-saves stay quiet.
+      if (savedCount === 0) {
+        setSent({ present: presentCount, absent: absentCount });
+        return;
+      }
+      toast.success("Attendance updated");
+      goHome();
     } else if (result.retry) {
       keepForLater("Couldn't reach the server.");
     } else {
@@ -179,6 +266,21 @@ export function AttendanceTaker({
   };
 
   const busy = isPending || isSending;
+
+  if (sent) {
+    return (
+      <AttendanceSent
+        className={className}
+        sectionName={sectionName}
+        date={date}
+        present={sent.present}
+        absent={sent.absent}
+        canChangeSection={canChangeSection}
+        leaving={isPending}
+        onHome={goHome}
+      />
+    );
+  }
 
   return (
     <div className="max-w-lg mx-auto">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams, usePathname } from "next/navigation";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 /**
  * Manages URL query parameter synchronization for tabs.
@@ -78,48 +78,60 @@ export function useQueryState<T extends string = string>(
   const searchParams = useSearchParams();
   const pathname = usePathname();
 
-  const getVal = useCallback((): T => {
-    const p = searchParams.get(key);
-    return (p !== null && p !== undefined ? p : defaultValue) as T;
-  }, [searchParams, key, defaultValue]);
+  const urlValue = (searchParams.get(key) ?? defaultValue) as T;
+  const [state, setState] = useState<T>(urlValue);
+  // The current value, for functional updates made outside React's updater.
+  const stateRef = useRef(state);
 
-  const [state, setState] = useState<T>(getVal);
-
+  // Follow the URL only when the URL itself changes (back/forward, links).
+  // Comparing it with state on every state change undid a value just set
+  // here while Next.js was still applying the new URL; with an effect that
+  // sets another filter (the marks tab's subject) the two flipped back and
+  // forth until React stopped with "Maximum update depth exceeded".
+  // The router's copy can also lag behind quick writes (typing in a search
+  // box), so the value is read from the address bar itself, which
+  // replaceState updates at once: a late echo of "V" can't undo "Vik".
   useEffect(() => {
-    const valFromUrl = getVal();
-    if (valFromUrl !== state) {
-      setState(valFromUrl);
-    }
-  }, [getVal, state]);
+    const current = (new URLSearchParams(window.location.search).get(key) ??
+      defaultValue) as T;
+    stateRef.current = current;
+    setState(current);
+  }, [urlValue, key, defaultValue]);
 
   const setQueryState = useCallback(
     (newValOrFn: T | ((prev: T) => T)) => {
-      setState((prev) => {
-        const newVal =
-          typeof newValOrFn === "function"
-            ? (newValOrFn as (p: T) => T)(prev)
-            : newValOrFn;
-        try {
-          const params = new URLSearchParams(
-            typeof window !== "undefined"
-              ? window.location.search
-              : searchParams.toString(),
-          );
-          if (!newVal || newVal === defaultValue) {
-            params.delete(key);
-          } else {
-            params.set(key, newVal);
-          }
-          const query = params.toString();
-          const newUrl = query ? `${pathname}?${query}` : pathname;
-          if (typeof window !== "undefined") {
-            window.history.replaceState(null, "", newUrl);
-          }
-        } catch {
-          // Fallback for SSR or non-browser environments
+      const newVal =
+        typeof newValOrFn === "function"
+          ? (newValOrFn as (p: T) => T)(stateRef.current)
+          : newValOrFn;
+      stateRef.current = newVal;
+      setState(newVal);
+      // Not inside a state updater: Next.js turns replaceState into a router
+      // update, which must not happen while React is rendering.
+      try {
+        const params = new URLSearchParams(
+          typeof window !== "undefined"
+            ? window.location.search
+            : searchParams.toString(),
+        );
+        if (!newVal || newVal === defaultValue) {
+          params.delete(key);
+        } else {
+          params.set(key, newVal);
         }
-        return newVal;
-      });
+        const query = params.toString();
+        const newUrl = query ? `${pathname}?${query}` : pathname;
+        // Each replaceState is a Next.js router action, and one can cancel
+        // a server action already in flight: write only real changes.
+        if (
+          typeof window !== "undefined" &&
+          newUrl !== window.location.pathname + window.location.search
+        ) {
+          window.history.replaceState(null, "", newUrl);
+        }
+      } catch {
+        // Fallback for SSR or non-browser environments
+      }
     },
     [pathname, key, defaultValue, searchParams],
   );

@@ -90,8 +90,11 @@ export function ResultsTab({
     }
   }, [selectedExamId, selectedSectionId]);
 
+  // One tick later: picking a class also sets the section in the URL, and
+  // Next.js drops a server action sent in the same burst of URL updates.
   useEffect(() => {
-    loadResults();
+    const timer = setTimeout(loadResults, 0);
+    return () => clearTimeout(timer);
   }, [loadResults]);
 
   const filteredCards = reportCards.filter(
