@@ -2,6 +2,12 @@
 
 import { z } from "zod";
 import { prisma, ExamType, GradingSystem } from "@schoolos/db";
+import {
+  MARKS_LOCKED_ERROR,
+  findExamSubjectForMarks,
+  saveExamMarks,
+  teacherMayEnterMarks,
+} from "@schoolos/db/exam-marks";
 import { auth } from "@schoolos/auth";
 import { revalidatePath } from "next/cache";
 import { calculateReportCardSummary, calculateSubjectGrade } from "../grading";
@@ -562,189 +568,42 @@ async function saveBatchMarksImpl(
 > {
   const { user } = await requireExamAccess("marks", "manage");
 
-  const examSubject = await prisma.examSubject.findFirst({
-    where: {
-      id: examSubjectId,
-      exam: { schoolId: user.schoolId },
-    },
-    select: {
-      id: true,
-      maxMarks: true,
-      classId: true,
-      subjectName: true,
-      exam: { select: { isPublished: true, name: true } },
-      class: { select: { name: true } },
-    },
-  });
-
+  const examSubject = await findExamSubjectForMarks(
+    user.schoolId,
+    examSubjectId,
+  );
   if (!examSubject) throw new Error("Exam subject not found");
   if (examSubject.exam.isPublished) {
-    return {
-      success: false,
-      error:
-        "Results for this exam are published. Unpublish the exam to change marks.",
-    };
+    return { success: false, error: MARKS_LOCKED_ERROR };
   }
 
-  // A1: Allow teachers to enter marks only for subjects and sections they teach
-  if (user.role === "TEACHER") {
-    const teacher = await prisma.teacher.findFirst({
-      where: { userId: user.id, schoolId: user.schoolId },
-      include: {
-        assignedSections: true,
-        classTeacherOf: { select: { id: true } },
-      },
-    });
-    if (!teacher) throw new Error("Teacher record not found");
-
-    const isClassTeacher = teacher.classTeacherOf.some(
-      (c) => c.id === examSubject.classId,
+  // A1: Allow teachers to enter marks only for subjects and classes they teach
+  if (
+    user.role === "TEACHER" &&
+    !(await teacherMayEnterMarks(user.id, user.schoolId, examSubject))
+  ) {
+    throw new Error(
+      "You can only enter marks for subjects and classes you teach",
     );
-    const isDirectClass = teacher.assignedClassId === examSubject.classId;
-    const isSectionAssigned = teacher.assignedSections.some(
-      (as) => as.classId === examSubject.classId,
-    );
-    const isSubjectMatch =
-      teacher.subject.trim().toLowerCase() ===
-      examSubject.subjectName.trim().toLowerCase();
-
-    const hasSlot = await prisma.timetableSlot.findFirst({
-      where: {
-        schoolId: user.schoolId,
-        teacherId: teacher.id,
-        classId: examSubject.classId,
-        subjectName: { equals: examSubject.subjectName, mode: "insensitive" },
-      },
-    });
-
-    if (
-      !hasSlot &&
-      !isClassTeacher &&
-      !(isSubjectMatch && (isDirectClass || isSectionAssigned))
-    ) {
-      throw new Error(
-        "You can only enter marks for subjects and classes you teach",
-      );
-    }
   }
 
-  if (entries.length > 0) {
-    const studentIds = Array.from(new Set(entries.map((e) => e.studentId)));
-    const matchingStudents = await prisma.student.findMany({
-      where: {
-        id: { in: studentIds },
-        schoolId: user.schoolId,
-        classId: examSubject.classId,
-      },
-      select: { id: true },
-    });
-    if (matchingStudents.length !== studentIds.length) {
-      throw new Error(
-        "One or more students do not belong to this school and class",
-      );
-    }
-  }
-
-  const maxMarks = Number(examSubject.maxMarks);
-
-  const invalidStudentIds: string[] = [];
-  const cleanEntries = entries.map((e) => {
-    let marks: number | null = null;
-    if (
-      !e.isAbsent &&
-      e.marksObtained !== null &&
-      e.marksObtained !== undefined
-    ) {
-      const value = Number(e.marksObtained);
-      const twoDecimals = Math.round(value * 100) === value * 100;
-      if (
-        !Number.isFinite(value) ||
-        value < 0 ||
-        value > maxMarks ||
-        !twoDecimals
-      ) {
-        invalidStudentIds.push(e.studentId);
-      } else {
-        marks = value;
-      }
-    }
-    return {
-      studentId: e.studentId,
-      marksObtained: marks,
-      isAbsent: Boolean(e.isAbsent),
-      remarks: e.remarks?.trim() || null,
-    };
+  // Validation, the published lock and the `since` check are shared with
+  // the teacher app (packages/db/src/exam-marks.ts).
+  const result = await saveExamMarks(user.schoolId, examSubject, entries, {
+    since: options.since,
   });
-
-  if (invalidStudentIds.length > 0) {
-    return {
-      success: false,
-      error: `${invalidStudentIds.length} mark(s) are not valid. Marks must be between 0 and ${maxMarks}, with at most 2 decimals.`,
-      invalidStudentIds,
-    };
-  }
-
-  if (options.since) {
-    const since = new Date(options.since);
-    if (!isNaN(since.getTime())) {
-      const changed = await prisma.examMark.findMany({
-        where: {
-          examSubjectId,
-          studentId: { in: cleanEntries.map((e) => e.studentId) },
-          updatedAt: { gt: since },
-        },
-        select: { studentId: true, student: { select: { name: true } } },
-      });
-      if (changed.length > 0) {
-        return {
-          success: false,
-          error: `Someone else changed marks for ${changed
-            .map((c) => c.student.name)
-            .join(
-              ", ",
-            )} after you opened this sheet. Reload to see their changes before saving.`,
-          conflictStudentIds: changed.map((c) => c.studentId),
-        };
-      }
-    }
-  }
-
-  // Upsert all marks in a transaction
-  await prisma.$transaction(
-    cleanEntries.map((entry) =>
-      prisma.examMark.upsert({
-        where: {
-          examSubjectId_studentId: {
-            examSubjectId,
-            studentId: entry.studentId,
-          },
-        },
-        update: {
-          marksObtained: entry.marksObtained,
-          isAbsent: entry.isAbsent,
-          remarks: entry.remarks,
-        },
-        create: {
-          examSubjectId,
-          studentId: entry.studentId,
-          marksObtained: entry.marksObtained,
-          isAbsent: entry.isAbsent,
-          remarks: entry.remarks,
-        },
-      }),
-    ),
-  );
+  if (!result.success) return result;
 
   await invalidateStudentsCache(user.schoolId);
   revalidatePath("/exams");
   await logActivity(user, {
     action: "marks.save",
     module: "exams",
-    summary: `Saved ${examSubject.subjectName} marks for ${cleanEntries.length} student${cleanEntries.length === 1 ? "" : "s"} of ${examSubject.class.name} in "${examSubject.exam.name}"`,
+    summary: `Saved ${examSubject.subjectName} marks for ${result.savedCount} student${result.savedCount === 1 ? "" : "s"} of ${examSubject.class.name} in "${examSubject.exam.name}"`,
     entityType: "ExamSubject",
     entityId: examSubject.id,
   });
-  return { success: true, savedCount: cleanEntries.length };
+  return result;
 }
 
 /** U4: returns { data } or { error }; see lib/action-result. */

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import { koriAnimation, koriKeyframes } from "./kori-motion";
 
 const config: Omit<Config, "content"> = {
   darkMode: ["class"],
@@ -60,6 +61,7 @@ const config: Omit<Config, "content"> = {
         "accordion-up": "accordion-up 0.2s ease-out",
         "fade-in": "fade-in 0.3s ease-out",
         "slide-in": "slide-in 0.3s ease-out",
+        ...koriAnimation,
       },
       keyframes: {
         "accordion-down": {
@@ -78,6 +80,7 @@ const config: Omit<Config, "content"> = {
           from: { transform: "translateX(-100%)" },
           to: { transform: "translateX(0)" },
         },
+        ...koriKeyframes,
       },
     },
   },

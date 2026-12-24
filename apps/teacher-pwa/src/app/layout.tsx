@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { ThemeProvider } from "next-themes";
-import { Toaster } from "sonner";
+import { ThemedToaster } from "@/components/layout/themed-toaster";
 import "./globals.css";
 import { brandHex, brandStyleSheet } from "@schoolos/types";
 import { OfflineSupport } from "@/components/layout/offline-support";
@@ -56,7 +56,7 @@ export default async function RootLayout({
           <ColorModeSync saved={colorMode} />
           {children}
           <OfflineSupport />
-          <Toaster richColors position="top-center" />
+          <ThemedToaster />
         </ThemeProvider>
       </body>
     </html>

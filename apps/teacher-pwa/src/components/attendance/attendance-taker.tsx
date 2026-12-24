@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { ArrowLeft, CheckCircle, CloudOff, Send, XCircle } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Kori } from "@schoolos/ui/kori";
+import { DoneChip, KoriDone } from "@/components/layout/kori-done";
 import {
   enqueue,
   findQueued,
@@ -102,57 +102,32 @@ function AttendanceSent({
   leaving: boolean;
   onHome: () => void;
 }>) {
-  const reduceMotion = useReducedMotion();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => headingRef.current?.focus(), []);
-
   return (
-    <div className="max-w-lg mx-auto min-h-[75dvh] flex flex-col items-center justify-center px-6 py-10 text-center">
-      <motion.div
-        initial={reduceMotion ? false : { y: 24, rotate: -10, scale: 0.9 }}
-        animate={{ y: 0, rotate: 0, scale: 1 }}
-        transition={{ type: "spring", stiffness: 260, damping: 16 }}
+    <KoriDone
+      title="Shabash! Attendance saved."
+      detail={`${className}, Section ${sectionName}, ${dayLabel(date)}`}
+      primary={{
+        label: "Back to home",
+        busyLabel: "Opening home...",
+        busy: leaving,
+        onClick: onHome,
+      }}
+      secondary={
+        canChangeSection
+          ? { label: "Take another section", href: "/attendance/take" }
+          : undefined
+      }
+    >
+      <DoneChip tone="good" icon={<CheckCircle className="w-3.5 h-3.5" />}>
+        {present} present
+      </DoneChip>
+      <DoneChip
+        tone={absent > 0 ? "bad" : "plain"}
+        icon={<XCircle className="w-3.5 h-3.5" />}
       >
-        <Kori pose="celebrate" width={200} />
-      </motion.div>
-      <h1
-        ref={headingRef}
-        tabIndex={-1}
-        className="mt-4 text-xl font-bold outline-none"
-      >
-        Shabash! Attendance saved.
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {className}, Section {sectionName}, {dayLabel(date)}
-      </p>
-      <div className="flex gap-2 mt-4">
-        <span className="flex items-center gap-1 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 px-3 py-1 rounded-full text-xs font-semibold">
-          <CheckCircle className="w-3.5 h-3.5" />
-          {present} present
-        </span>
-        <span className="flex items-center gap-1 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 px-3 py-1 rounded-full text-xs font-semibold">
-          <XCircle className="w-3.5 h-3.5" />
-          {absent} absent
-        </span>
-      </div>
-      <div className="w-full max-w-xs mt-8 space-y-2">
-        <button
-          onClick={onHome}
-          disabled={leaving}
-          className="w-full py-3.5 bg-violet-600 text-white rounded-2xl font-semibold text-sm hover:bg-violet-700 transition-colors active:scale-[0.98] disabled:opacity-50"
-        >
-          {leaving ? "Opening home..." : "Back to home"}
-        </button>
-        {canChangeSection && (
-          <Link
-            href="/attendance/take"
-            className="block w-full py-3 rounded-2xl text-sm font-semibold text-violet-700 dark:text-violet-300 hover:bg-muted transition-colors"
-          >
-            Take another section
-          </Link>
-        )}
-      </div>
-    </div>
+        {absent} absent
+      </DoneChip>
+    </KoriDone>
   );
 }
 

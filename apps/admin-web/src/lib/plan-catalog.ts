@@ -2,13 +2,13 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@schoolos/db";
 import { createLogger } from "@schoolos/logger";
 import {
-  DEFAULT_PLANS,
-  PLAN_IDS,
-  PLAN_MODULES,
-  isPlanId,
-  type FeatureKey,
+  buildPlanCatalog,
+  type LegacyLimitRow,
   type PlanCatalog,
-} from "@/lib/plans";
+  type PlanConfigRow,
+} from "@schoolos/types/plans";
+
+export { buildPlanCatalog, type LegacyLimitRow, type PlanConfigRow };
 
 /**
  * The live plan catalogue (U1), on the server. Saved `plan_configs` rows
@@ -20,70 +20,6 @@ import {
 export const PLAN_CATALOG_TAG = "plan-catalog";
 
 const logger = createLogger("plan-catalog");
-
-export interface PlanConfigRow {
-  plan: string;
-  name: string;
-  tagline: string;
-  monthlyPriceInr: number;
-  maxStudents: number | null;
-  maxTeachers: number | null;
-  maxClasses: number | null;
-  modules: string[];
-  benefits: string[];
-  popular: boolean;
-}
-
-export interface LegacyLimitRow {
-  plan: string;
-  maxStudents: number;
-  maxTeachers: number;
-  maxClasses: number;
-}
-
-const MODULE_KEYS: string[] = PLAN_MODULES.map((m) => m.key);
-const isFeatureKey = (key: string): key is FeatureKey =>
-  MODULE_KEYS.includes(key);
-
-export function buildPlanCatalog(
-  configs: PlanConfigRow[],
-  legacyLimits: LegacyLimitRow[] = [],
-): PlanCatalog {
-  const plans = Object.fromEntries(
-    PLAN_IDS.map((id) => [
-      id,
-      { ...DEFAULT_PLANS[id], limits: { ...DEFAULT_PLANS[id].limits } },
-    ]),
-  ) as PlanCatalog;
-
-  for (const row of legacyLimits) {
-    if (!isPlanId(row.plan)) continue;
-    plans[row.plan].limits = {
-      maxStudents: row.maxStudents,
-      maxTeachers: row.maxTeachers,
-      maxClasses: row.maxClasses,
-    };
-  }
-
-  for (const row of configs) {
-    if (!isPlanId(row.plan)) continue;
-    plans[row.plan] = {
-      id: row.plan,
-      name: row.name,
-      tagline: row.tagline,
-      monthlyPriceInr: row.monthlyPriceInr,
-      limits: {
-        maxStudents: row.maxStudents ?? Infinity,
-        maxTeachers: row.maxTeachers ?? Infinity,
-        maxClasses: row.maxClasses ?? Infinity,
-      },
-      modules: row.modules.filter(isFeatureKey),
-      features: row.benefits,
-      popular: row.popular,
-    };
-  }
-  return plans;
-}
 
 const configSelect = {
   plan: true,

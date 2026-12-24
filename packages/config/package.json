@@ -11,6 +11,7 @@
     "./tsconfig/base": "./tsconfig.base.json",
     "./tsconfig/nextjs": "./tsconfig.nextjs.json",
     "./tailwind": "./tailwind.config.ts",
-    "./eslint": "./eslint.config.js"
+    "./eslint": "./eslint.config.js",
+    "./kori-motion": "./kori-motion.ts"
   }
 }

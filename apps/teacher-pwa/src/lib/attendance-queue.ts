@@ -69,6 +69,9 @@ export async function sendAttendance(
   } catch {
     return { ok: false, retry: true, error: "No connection" };
   }
+  // A redirect means the session ended and the request landed on another
+  // page; it was not saved. Keep it for after sign-in.
+  if (res.redirected) return { ok: false, retry: true, error: "Signed out" };
   if (res.ok) return { ok: true };
   const body = await res.json().catch(() => ({}));
   const error = body.error || `Server error (${res.status})`;

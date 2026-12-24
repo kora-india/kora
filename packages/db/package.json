@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./super-admin": "./src/super-admin.ts"
+    "./super-admin": "./src/super-admin.ts",
+    "./exam-marks": "./src/exam-marks.ts"
   },
   "scripts": {
     "postinstall": "prisma generate --schema=./prisma/schema.prisma",

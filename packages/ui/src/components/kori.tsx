@@ -20,6 +20,24 @@ const SIZES = {
 
 export type KoriPose = keyof typeof SIZES;
 
+/**
+ * Each pose's motion (keyframes in packages/config/kori-motion.ts). Only
+ * under motion-safe: with reduce motion on, Kori stays still. Celebrate and
+ * oops play once; the rest loop gently.
+ */
+const MOTION: Record<KoriPose, string> = {
+  hello: "motion-safe:animate-kori-float",
+  festive: "motion-safe:animate-kori-float",
+  hero: "motion-safe:animate-kori-float",
+  sending: "motion-safe:animate-kori-fly",
+  thinking: "motion-safe:animate-kori-ponder motion-safe:origin-bottom",
+  sleeping: "motion-safe:animate-kori-breathe motion-safe:origin-bottom",
+  offline: "motion-safe:animate-kori-idle motion-safe:origin-bottom",
+  celebrate: "motion-safe:animate-kori-cheer",
+  oops: "motion-safe:animate-kori-wobble",
+  avatar: "",
+};
+
 interface KoriProps extends Omit<
   React.ImgHTMLAttributes<HTMLImageElement>,
   "src" | "width" | "height"
@@ -32,9 +50,21 @@ interface KoriProps extends Omit<
    * screen readers skip the picture. Describe Kori only when it adds meaning.
    */
   alt?: string;
+  /**
+   * Kori moves to suit the pose (on by default). Turn it off where the
+   * placement animates Kori itself.
+   */
+  animated?: boolean;
 }
 
-export function Kori({ pose, width, alt = "", className, ...rest }: KoriProps) {
+export function Kori({
+  pose,
+  width,
+  alt = "",
+  animated = true,
+  className,
+  ...rest
+}: KoriProps) {
   const [w, h] = SIZES[pose];
   const shownWidth = width ?? w;
   return (
@@ -45,7 +75,11 @@ export function Kori({ pose, width, alt = "", className, ...rest }: KoriProps) {
       height={Math.round((shownWidth * h) / w)}
       draggable={false}
       decoding="async"
-      className={cn("select-none shrink-0", className)}
+      className={cn(
+        "select-none shrink-0",
+        animated && MOTION[pose],
+        className,
+      )}
       {...rest}
     />
   );

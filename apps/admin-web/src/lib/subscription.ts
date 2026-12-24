@@ -1,11 +1,5 @@
 import { prisma, SubscriptionPlan, SubscriptionStatus } from "@schoolos/db";
-import {
-  TRIAL_DURATION_DAYS,
-  getPlan,
-  planIncludes,
-  type FeatureKey,
-  type PlanCatalog,
-} from "@/lib/plans";
+import { TRIAL_DURATION_DAYS, type FeatureKey } from "@/lib/plans";
 
 export type { FeatureKey };
 
@@ -197,19 +191,9 @@ export function evaluateSubscriptionValidity(
 
 /**
  * Whether the plan unlocks `feature`, per the live catalogue (`getPlanCatalog()`).
- * During an active TRIAL every feature is unlocked.
+ * During an active TRIAL every feature is unlocked. Shared with the teacher app.
  */
-export function hasFeatureAccess(
-  plan: SubscriptionPlan | string,
-  status: SubscriptionStatus | string,
-  feature: FeatureKey,
-  plans: PlanCatalog,
-): boolean {
-  if (status === SubscriptionStatus.TRIAL) {
-    return true;
-  }
-  return planIncludes(getPlan(plans, plan), feature);
-}
+export { hasFeatureAccess } from "@schoolos/types/plans";
 
 /**
  * Fetches and evaluates the live subscription for a school.

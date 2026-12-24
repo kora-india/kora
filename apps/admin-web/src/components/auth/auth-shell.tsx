@@ -120,6 +120,8 @@ export function AuthShell({
           <Kori
             pose="hello"
             width={230}
+            // The glide-in is this page's one moment; Kori then holds still.
+            animated={false}
             className="kora-glide-in absolute bottom-0 left-0 hidden h-auto w-[38.33%] -rotate-[14deg] lg:block"
           />
           <ul className="space-y-2.5 lg:space-y-0">

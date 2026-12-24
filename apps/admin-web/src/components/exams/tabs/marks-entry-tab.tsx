@@ -6,6 +6,7 @@ import { getExamMarksSheet, saveBatchMarks } from "@/lib/actions/exams";
 import { calculateSubjectGrade } from "@/lib/grading";
 import { toast } from "sonner";
 import { Kori } from "@schoolos/ui";
+import { isInvalidMark } from "@schoolos/utils";
 import {
   BookOpen,
   Save,
@@ -20,18 +21,6 @@ import {
 import { Select } from "antd";
 import { useConfirm } from "@/components/ui/use-confirm";
 import { unwrapAction } from "@/lib/action-result";
-
-/** A typed mark that the server would reject (D11). Blank means "not entered". */
-function isInvalidMark(value: string, maxMarks: number): boolean {
-  if (value.trim() === "") return false;
-  const n = Number(value);
-  return (
-    !Number.isFinite(n) ||
-    n < 0 ||
-    n > maxMarks ||
-    Math.round(n * 100) !== n * 100
-  );
-}
 
 /** Every student on the sheet has a mark or is marked absent. */
 function isSheetComplete(

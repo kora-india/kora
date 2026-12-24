@@ -1,3 +1,5 @@
+const { koriAnimation, koriKeyframes } = require("@schoolos/config/kori-motion");
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: ["class"],
@@ -69,6 +71,7 @@ module.exports = {
         "slide-in-right": "slideInRight 0.3s ease-out",
         "slide-up": "slideUp 0.3s ease-out",
         "skeleton-pulse": "skeletonPulse 1.5s ease-in-out infinite",
+        ...koriAnimation,
       },
       keyframes: {
         fadeIn: {
@@ -87,6 +90,7 @@ module.exports = {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.4" },
         },
+        ...koriKeyframes,
       },
       boxShadow: {
         "card": "0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04)",

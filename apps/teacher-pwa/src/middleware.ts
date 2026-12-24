@@ -5,10 +5,19 @@ export default auth((req) => {
   const { pathname } = req.nextUrl;
   if (pathname.startsWith("/api/auth") || pathname.startsWith("/login"))
     return NextResponse.next();
-  if (!req.auth?.user) return NextResponse.redirect(new URL("/login", req.url));
+  const isApi = pathname.startsWith("/api/");
+  // API calls get a status, not a redirect: fetch follows a redirect to the
+  // login page and sees "200 OK", so an offline save would look sent.
+  if (!req.auth?.user) {
+    if (isApi)
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.redirect(new URL("/login", req.url));
+  }
 
   const role = req.auth.user.role;
   if (role !== "TEACHER" && role !== "SUPER_ADMIN") {
+    if (isApi)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     return NextResponse.redirect(
       new URL("/login?error=ForbiddenRole", req.url),
     );
@@ -18,7 +27,7 @@ export default auth((req) => {
   if (req.auth.user.mustChangePassword && role !== "SUPER_ADMIN") {
     if (pathname === "/change-password" || pathname === "/api/account/password")
       return NextResponse.next();
-    if (pathname.startsWith("/api/")) {
+    if (isApi) {
       return NextResponse.json(
         { error: "Change your temporary password first" },
         { status: 403 },
