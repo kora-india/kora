@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { DEFAULT_PLANS, TRIAL_PLAN } from "@/lib/plans";
+import { DEFAULT_PLANS, type PlanCatalog } from "@/lib/plans";
 import {
   CLASSES,
   CLASS_GROUPS,
@@ -18,6 +18,7 @@ import {
   readDraft,
   readSavedPayment,
   recommendedPlan,
+  effectiveChoice,
   savedPaymentKey,
   setupDefaults,
   slugify,
@@ -272,15 +273,19 @@ describe("pincode lookup", () => {
 
 describe("plans", () => {
   it.each([
-    [undefined, TRIAL_PLAN],
+    [undefined, "PRO"],
     [300, "BASIC"],
     [500, "BASIC"],
     [501, "PRO"],
     [2000, "PRO"],
-    [12000, "ENTERPRISE"],
-  ])("recommends the cheapest plan with room for %s students", (n, plan) => {
-    expect(recommendedPlan(DEFAULT_PLANS, n)).toBe(plan);
-  });
+    // Enterprise is coming soon, so the biggest plan a school can choose.
+    [12000, "PRO"],
+  ])(
+    "recommends the cheapest open plan with room for %s students",
+    (n, plan) => {
+      expect(recommendedPlan(DEFAULT_PLANS, n)).toBe(plan);
+    },
+  );
 
   it("says whether a plan has room for the school", () => {
     expect(fitsPlan(DEFAULT_PLANS, "BASIC", 499)).toBe(true);
@@ -290,47 +295,83 @@ describe("plans", () => {
   });
 });
 
+describe("effectiveChoice", () => {
+  it("keeps the school admin's pick", () => {
+    expect(
+      effectiveChoice(DEFAULT_PLANS, { plan: "BASIC", cycle: "YEARLY" }, 1500),
+    ).toEqual({ plan: "BASIC", cycle: "YEARLY" });
+  });
+
+  it("recommends a plan until one is picked, paid monthly", () => {
+    expect(effectiveChoice(DEFAULT_PLANS, null, 300)).toEqual({
+      plan: "BASIC",
+      cycle: "MONTHLY",
+    });
+  });
+
+  it("drops a pick that has since become coming soon", () => {
+    const proClosed: PlanCatalog = {
+      ...DEFAULT_PLANS,
+      PRO: { ...DEFAULT_PLANS.PRO, comingSoon: true },
+    };
+    expect(
+      effectiveChoice(proClosed, { plan: "PRO", cycle: "YEARLY" }, 300),
+    ).toEqual({ plan: "BASIC", cycle: "YEARLY" });
+  });
+});
+
 describe("footerCopy", () => {
   const base = {
     plans: DEFAULT_PLANS,
-    choice: "TRIAL" as const,
+    choice: { plan: "PRO", cycle: "MONTHLY" } as const,
     hasSavedPayment: false,
     isSubmitting: false,
+    now: new Date("2026-12-25T10:00:00Z"),
   };
 
   it("continues on the form steps", () => {
     expect(footerCopy({ ...base, step: 2 }).label).toBe("Continue");
   });
 
-  it("names the trial, the price, or the saved payment on the last step", () => {
+  it("starts the trial and says when AutoPay first charges", () => {
     expect(footerCopy({ ...base, step: 4 })).toEqual({
-      label: "Start 14-day free trial",
-      note: "No payment needed to start the trial.",
+      label: "Start 3-month free trial",
+      note: "Free until 25 Mar 2027, then ₹1,999 a month by AutoPay. Cancel anytime.",
     });
-    expect(footerCopy({ ...base, step: 4, choice: "PRO" }).label).toBe(
-      "Pay ₹1,999 & create school",
-    );
     expect(
-      footerCopy({ ...base, step: 4, choice: "PRO", hasSavedPayment: true })
-        .label,
-    ).toBe("Finish setup");
+      footerCopy({
+        ...base,
+        step: 4,
+        choice: { plan: "BASIC", cycle: "YEARLY" },
+      }).note,
+    ).toBe(
+      "Free until 25 Mar 2027, then ₹9,590 a year by AutoPay. Cancel anytime.",
+    );
+    expect(footerCopy({ ...base, step: 4, hasSavedPayment: true }).label).toBe(
+      "Finish setup",
+    );
   });
 
   it("says what is happening while submitting", () => {
     expect(footerCopy({ ...base, step: 4, isSubmitting: true }).label).toBe(
-      "Creating your school…",
+      "Opening AutoPay…",
     );
     expect(
-      footerCopy({ ...base, step: 4, choice: "BASIC", isSubmitting: true })
-        .label,
-    ).toBe("Opening payment…");
+      footerCopy({
+        ...base,
+        step: 4,
+        hasSavedPayment: true,
+        isSubmitting: true,
+      }).label,
+    ).toBe("Creating your school…");
   });
 });
 
 describe("browser storage", () => {
   const payment: SavedPayment = {
     plan: "PRO",
-    razorpay_order_id: "order_1",
+    cycle: "YEARLY",
+    razorpay_subscription_id: "sub_1",
     razorpay_payment_id: "pay_1",
     razorpay_signature: "sig",
   };
@@ -345,18 +386,22 @@ describe("browser storage", () => {
     expect(readSavedPayment("u1", store)).toBeNull();
   });
 
-  it("ignores a stored payment for an unknown plan or without an id", () => {
+  it("ignores a stored approval that's incomplete or from the old one-off checkout", () => {
     const store = memoryStore();
-    store.setItem(
-      savedPaymentKey("u1"),
-      JSON.stringify({ ...payment, plan: "GOLD" }),
-    );
-    expect(readSavedPayment("u1", store)).toBeNull();
-    store.setItem(
-      savedPaymentKey("u1"),
-      JSON.stringify({ ...payment, razorpay_payment_id: "" }),
-    );
-    expect(readSavedPayment("u1", store)).toBeNull();
+    for (const stored of [
+      { ...payment, plan: "GOLD" },
+      { ...payment, razorpay_payment_id: "" },
+      { ...payment, cycle: "WEEKLY" },
+      {
+        plan: "PRO",
+        razorpay_order_id: "order_1",
+        razorpay_payment_id: "pay_1",
+        razorpay_signature: "sig",
+      },
+    ]) {
+      store.setItem(savedPaymentKey("u1"), JSON.stringify(stored));
+      expect(readSavedPayment("u1", store)).toBeNull();
+    }
   });
 
   it("round-trips a draft and falls back to step 1 for a bad step", () => {

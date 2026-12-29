@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { APP_URL, MAILBOX_URL, e2eEnv } from "./e2e/env";
+import { APP_URL, MAILBOX_URL, RAZORPAY_FAKE_URL, e2eEnv } from "./e2e/env";
 
 /**
  * End-to-end tests against the production build (`pnpm test:e2e`).
@@ -8,7 +8,8 @@ import { APP_URL, MAILBOX_URL, e2eEnv } from "./e2e/env";
  * from the shell or a .env file (default:
  * postgres:password@localhost:5432/schoolos_e2e). The app is built
  * into .next-e2e and served on port 3100, so a dev server can keep running.
- * Email goes to e2e/mail-catcher.mjs, never to a real inbox.
+ * Email goes to e2e/mail-catcher.mjs, never to a real inbox, and Razorpay
+ * calls to e2e/fake-razorpay.mjs.
  */
 
 const env = e2eEnv();
@@ -31,6 +32,11 @@ export default defineConfig({
     {
       command: "node e2e/mail-catcher.mjs",
       url: `${MAILBOX_URL}/messages`,
+      env,
+    },
+    {
+      command: "node e2e/fake-razorpay.mjs",
+      url: `${RAZORPAY_FAKE_URL}/health`,
       env,
     },
     {

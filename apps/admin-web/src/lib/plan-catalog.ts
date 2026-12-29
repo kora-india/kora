@@ -26,12 +26,14 @@ const configSelect = {
   name: true,
   tagline: true,
   monthlyPriceInr: true,
+  yearlyPriceInr: true,
   maxStudents: true,
   maxTeachers: true,
   maxClasses: true,
   modules: true,
   benefits: true,
   popular: true,
+  comingSoon: true,
 } as const;
 
 const legacySelect = {

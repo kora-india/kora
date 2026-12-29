@@ -6,7 +6,8 @@ import {
   LegalSection,
 } from "@/components/legal/legal-page";
 import { BUSINESS } from "@/components/landing/landing-content";
-import { TRIAL_DURATION_DAYS } from "@/lib/plans";
+import { TRIAL_MONTHS } from "@/lib/plans";
+import { GRACE_PERIOD_DAYS } from "@/lib/subscription";
 import { SHARE_OPEN_GRAPH } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -24,7 +25,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of service"
-      updated="21 December 2026"
+      updated="25 December 2026"
       intro={
         <p>
           These terms are an agreement between {BUSINESS.name}{" "}
@@ -65,27 +66,35 @@ export default function TermsPage() {
       <LegalSection id="plans" title="3. Trial, plans and payment">
         <ul>
           <li>
-            New schools get a free {TRIAL_DURATION_DAYS}-day trial. No payment
-            details are needed to start it.
+            New schools get a free {TRIAL_MONTHS}-month trial of the plan they
+            choose. To start it, the school admin sets up AutoPay, a recurring
+            payment mandate, through Razorpay with UPI, a card or net banking.
+            Razorpay checks the mandate with a ₹5 payment, which is refunded.
           </li>
           <li>
-            After the trial, a paid plan keeps the account working. Plans are
-            paid monthly, in advance, through Razorpay. Prices are on our
+            When the trial ends, AutoPay charges the plan&apos;s price in
+            advance, every month or every year as you chose. Prices are on our
             website and include any taxes shown at checkout.
           </li>
           <li>
-            Plans do not renew automatically. If a trial or plan ends without
-            renewal, the account stops working until you renew, but its
-            information is kept (see section 8).
+            You can turn off AutoPay at any time from Plan &amp; billing in
+            Kora, or from your UPI app. No further charges are made, and the
+            account keeps working until the end of the trial or the period
+            already paid for. It then stops until AutoPay is set up again, but
+            its information is kept (see section 8).
+          </li>
+          <li>
+            If a charge fails, Razorpay tries again. The account keeps working
+            for {GRACE_PERIOD_DAYS} days after the charge was due, then stops
+            until a payment goes through.
           </li>
           <li>
             Payments are not refundable, except where the law requires a refund
             or we fail to provide the service you paid for.
           </li>
           <li>
-            We may change prices for future periods. A change never affects a
-            period you have already paid for, and we will tell you before it
-            applies to you.
+            We may change our prices. AutoPay keeps charging the price you
+            approved; a new price applies to you only after you approve it.
           </li>
         </ul>
       </LegalSection>

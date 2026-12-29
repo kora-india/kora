@@ -9,7 +9,7 @@ import { getPlanCatalog } from "@/lib/plan-catalog";
 export const metadata = { title: "Plan & Billing — Kora" };
 
 /**
- * A school's plan and payments (U2). Outside the dashboard layout on purpose:
+ * A school's plan and AutoPay (U2). Outside the dashboard layout on purpose:
  * that layout sends expired schools to /expired, which links here.
  */
 export default async function BillingPage(props: {
@@ -36,6 +36,8 @@ export default async function BillingPage(props: {
           trialEndsAt: true,
           currentPeriodStart: true,
           currentPeriodEnd: true,
+          billingCycle: true,
+          mandateStatus: true,
         },
       },
     },
@@ -55,6 +57,8 @@ export default async function BillingPage(props: {
       canPay={user.role === "SCHOOL_ADMIN"}
       status={{
         plan: evaluation.plan,
+        cycle: school.subscription?.billingCycle ?? "MONTHLY",
+        mandateStatus: school.subscription?.mandateStatus ?? null,
         isTrial: evaluation.isTrial && !evaluation.isExpired,
         isPastDue: evaluation.isPastDue,
         isExpired: evaluation.isExpired,

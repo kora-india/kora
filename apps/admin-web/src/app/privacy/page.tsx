@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="21 December 2026"
+      updated="25 December 2026"
       intro={
         <>
           <p>
@@ -97,10 +97,10 @@ export default function PrivacyPage() {
           Kora shows only their last four digits.
         </p>
         <p>
-          <strong>School billing</strong>: the plan, billing period, and the
-          order and payment references from Razorpay. Card numbers, UPI PINs and
-          bank passwords go to Razorpay directly; Kora never sees or stores
-          them.
+          <strong>School billing</strong>: the plan, billing period, whether
+          AutoPay is on, and the subscription and payment references from
+          Razorpay. Card numbers, UPI IDs and PINs, and bank details go to
+          Razorpay directly; Kora never sees or stores them.
         </p>
         <p>
           <strong>Technical information</strong>: the devices and browsers you
@@ -193,8 +193,8 @@ export default function PrivacyPage() {
             <strong>Cloudinary</strong>: stores photos and uploaded documents.
           </li>
           <li>
-            <strong>Razorpay</strong>: takes schools&apos; payments for Kora
-            plans.
+            <strong>Razorpay</strong>: holds schools&apos; AutoPay mandates and
+            takes their payments for Kora plans.
           </li>
           <li>
             <strong>Meta (WhatsApp)</strong>: delivers WhatsApp messages to

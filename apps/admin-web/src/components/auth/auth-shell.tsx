@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { CSSProperties, ReactNode } from "react";
 import { Kori } from "@schoolos/ui/kori";
-import { TRIAL_DURATION_DAYS } from "@/lib/plans";
+import { TRIAL_MONTHS } from "@/lib/plans";
 
 /** Classes for the text inputs on the sign-in and sign-up pages. */
 export const authInputClass =
@@ -48,7 +48,7 @@ const STOPS = [
   { text: "Fee receipts reach parents on WhatsApp", x: 200, y: 320 },
   { text: "Teachers keep working offline", x: 290, y: 210 },
   // Non-breaking space: the number never wraps away from its unit.
-  { text: `Free for ${TRIAL_DURATION_DAYS}\u00A0days`, x: 400, y: 120 },
+  { text: `Free for ${TRIAL_MONTHS}\u00A0months`, x: 400, y: 120 },
 ];
 
 /**

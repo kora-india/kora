@@ -1,45 +1,28 @@
-import crypto from "crypto";
-import { prisma, type Prisma } from "@schoolos/db";
-import type { PaidPlanId } from "@/lib/plans";
+import { prisma } from "@schoolos/db";
+import { addMonths, trialEndFrom, type BillingCycle } from "@/lib/plans";
+
+export { addMonths, trialEndFrom };
 
 /**
- * Subscription payments (U2, U3).
+ * Subscription billing through AutoPay (U2, U3).
  *
- * A setup order reserves its subdomain for the payer, and the payment is
- * recorded the moment it is verified (status PAID), so if creating the school
- * then fails the same payment can be used again instead of charging twice.
- * Renewal orders pay another month for an existing school, which is how a
- * trial becomes a paid plan.
+ * A new school chooses a plan and approves a mandate; its trial runs
+ * TRIAL_MONTHS and AutoPay charges when it ends. A setup checkout holds its
+ * subdomain for the payer, and an approved mandate is recorded at once
+ * (status PAID), so if creating the school then fails the same mandate is
+ * used again instead of asking for a second one.
  */
 
-/** How long an unpaid checkout keeps its subdomain. */
+/** How long an unfinished checkout keeps its subdomain. */
 export const RESERVATION_MINUTES = 30;
 
-export type OrderPurpose = "SETUP" | "RENEWAL";
-
-/** True when the Razorpay signature matches (constant time). */
-export function isValidRazorpaySignature(
-  orderId: string,
-  paymentId: string,
-  signature: string,
-  secret: string,
-): boolean {
-  const expected = Buffer.from(
-    crypto
-      .createHmac("sha256", secret)
-      .update(`${orderId}|${paymentId}`)
-      .digest("hex"),
-    "utf8",
-  );
-  const given = Buffer.from(signature, "utf8");
-  return (
-    expected.length === given.length && crypto.timingSafeEqual(expected, given)
-  );
-}
+/** SETUP: a new school's trial. AUTOPAY: an existing school's mandate. */
+export type OrderPurpose = "SETUP" | "AUTOPAY";
 
 /**
  * Whether `userId` may use `subdomain`: no school has it, and no one else
- * holds it with a recent checkout or a payment that hasn't created a school.
+ * holds it with a recent checkout or an approved mandate that hasn't created
+ * a school.
  */
 export async function isSubdomainAvailable(
   subdomain: string,
@@ -70,70 +53,34 @@ export async function isSubdomainAvailable(
   return !school && !reservation;
 }
 
-/** Same day next month, or the month's last day ("31 Jan" → "28 Feb"). */
-export function addOneMonth(date: Date): Date {
-  const next = new Date(date);
-  const day = next.getUTCDate();
-  next.setUTCDate(1);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  const lastDay = new Date(
-    Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  next.setUTCDate(Math.min(day, lastDay));
-  return next;
-}
+/** Months one charge pays for. */
+export const cycleMonths = (cycle: BillingCycle) =>
+  cycle === "YEARLY" ? 12 : 1;
 
 /**
- * The month a payment buys. A school still inside a paid period gets the
- * month added to its end, and one paying during its trial keeps the free
- * days left (the paid month starts when the trial would have ended). A
- * lapsed plan or a new school starts today. A new plan applies at once.
+ * Razorpay needs a start comfortably in the future; anything sooner than
+ * this is charged at approval instead.
  */
-export function nextPaidPeriod(
+const MIN_DEFERRAL_MS = 15 * 60_000;
+
+/**
+ * When a new mandate for an existing school should first charge: when its
+ * trial or paid time runs out, so nothing is paid twice; null means at once
+ * (the school has no time left).
+ */
+export function autopayStartFor(
   current: {
     status?: string | null;
     trialEndsAt?: Date | null;
     currentPeriodEnd?: Date | null;
   } | null,
   now = new Date(),
-): { start: Date; end: Date; extended: boolean } {
-  const extended = Boolean(
-    current?.status === "ACTIVE" &&
-    current.currentPeriodEnd &&
-    current.currentPeriodEnd > now,
-  );
-  const trialLeft =
-    current?.status === "TRIAL" &&
-    current.trialEndsAt &&
-    current.trialEndsAt > now
+): Date | null {
+  const paidUntil =
+    current?.status === "TRIAL"
       ? current.trialEndsAt
-      : null;
-  const start = extended ? current!.currentPeriodEnd! : (trialLeft ?? now);
-  return { start, end: addOneMonth(start), extended };
-}
-
-/** Applies one paid month of `plan` to the school (inside the caller's transaction). */
-export async function applyPaidMonth(
-  tx: Prisma.TransactionClient,
-  schoolId: string,
-  plan: PaidPlanId,
-  now = new Date(),
-) {
-  const current = await tx.subscription.findUnique({ where: { schoolId } });
-  const { end, extended } = nextPaidPeriod(current, now);
-  const data = {
-    plan,
-    status: "ACTIVE" as const,
-    trialEndsAt: null,
-    // An extended period keeps its original start; a new one starts now.
-    currentPeriodStart: extended ? (current?.currentPeriodStart ?? now) : now,
-    currentPeriodEnd: end,
-    cancelledAt: null,
-    cancelReason: null,
-  };
-  const subscription = current
-    ? await tx.subscription.update({ where: { schoolId }, data })
-    : await tx.subscription.create({ data: { schoolId, ...data } });
-  await tx.school.update({ where: { id: schoolId }, data: { plan } });
-  return subscription;
+      : current?.currentPeriodEnd;
+  return paidUntil && paidUntil.getTime() - now.getTime() > MIN_DEFERRAL_MS
+    ? paidUntil
+    : null;
 }

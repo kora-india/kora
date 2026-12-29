@@ -13,8 +13,16 @@ import { parse } from "dotenv";
 export const APP_PORT = 3100;
 export const SMTP_PORT = 3125;
 export const MAILBOX_PORT = 3126;
+export const RAZORPAY_FAKE_PORT = 3127;
 export const APP_URL = `http://localhost:${APP_PORT}`;
 export const MAILBOX_URL = `http://127.0.0.1:${MAILBOX_PORT}`;
+export const RAZORPAY_FAKE_URL = `http://127.0.0.1:${RAZORPAY_FAKE_PORT}`;
+
+/** Test-only Razorpay settings, for e2e/fake-razorpay.mjs. */
+export const RAZORPAY = {
+  keyId: "rzp_test_e2e",
+  keySecret: "e2e-razorpay-secret-not-for-real-use",
+};
 
 export const SUPER_ADMIN = {
   email: "owner@kora-e2e.test",
@@ -94,6 +102,12 @@ export function e2eEnv(): Record<string, string> {
     SMTP_PASSWORD: "e2e",
     SMTP_FROM: "Kora <no-reply@kora-e2e.test>",
     MAILBOX_PORT: String(MAILBOX_PORT),
+    RAZORPAY_FAKE_PORT: String(RAZORPAY_FAKE_PORT),
+    RAZORPAY_API_URL: `${RAZORPAY_FAKE_URL}/v1`,
+    RAZORPAY_KEY_ID: RAZORPAY.keyId,
+    RAZORPAY_KEY_SECRET: RAZORPAY.keySecret,
+    NEXT_PUBLIC_RAZORPAY_KEY_ID: RAZORPAY.keyId,
+    RAZORPAY_WEBHOOK_SECRET: "e2e-razorpay-webhook-secret",
     SUPER_ADMIN_EMAIL: SUPER_ADMIN.email,
     SUPER_ADMIN_PASSWORD: SUPER_ADMIN.password,
     CRON_SECRET: "e2e-cron-secret-0123456789",

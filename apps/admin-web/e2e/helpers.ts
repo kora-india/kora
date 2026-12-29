@@ -4,7 +4,7 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
-import { MAILBOX_URL } from "./env";
+import { MAILBOX_URL, RAZORPAY, RAZORPAY_FAKE_URL } from "./env";
 
 export { expect };
 
@@ -37,10 +37,42 @@ export function newContext(browser: Browser, baseURL: string | undefined) {
 export const uniqueId = () =>
   Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 
+/**
+ * Razorpay Checkout, stubbed: opening it approves the AutoPay mandate at
+ * once, signed as Razorpay signs it, and calls the page's handler.
+ */
+const checkoutStub = `
+window.Razorpay = function (options) {
+  this.open = async function () {
+    window.__razorpayOpened = options;
+    var paymentId = "pay_e2e" + Math.random().toString(36).slice(2, 10);
+    var key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(${JSON.stringify(RAZORPAY.keySecret)}),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    var mac = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      new TextEncoder().encode(paymentId + "|" + options.subscription_id),
+    );
+    var signature = Array.from(new Uint8Array(mac))
+      .map(function (b) { return b.toString(16).padStart(2, "0"); })
+      .join("");
+    options.handler({
+      razorpay_payment_id: paymentId,
+      razorpay_subscription_id: options.subscription_id,
+      razorpay_signature: signature,
+    });
+  };
+};`;
+
 /** Answers the third-party calls the browser makes, which tests don't check. */
 export async function stubThirdParties(page: Page) {
   await page.route("https://checkout.razorpay.com/**", (route) =>
-    route.fulfill({ contentType: "text/javascript", body: "" }),
+    route.fulfill({ contentType: "text/javascript", body: checkoutStub }),
   );
   await page.route("https://api.postalpincode.in/**", (route) =>
     route.fulfill({
@@ -170,7 +202,7 @@ export async function fillSchoolDetails(page: Page, schoolName: string) {
     .click();
   await next.click();
 
-  await expect(heading).toHaveText("Review and choose how to start");
+  await expect(heading).toHaveText("Choose your plan");
 }
 
 /** Opens each path in turn and expects to be sent to `landing` instead. */
@@ -190,3 +222,11 @@ export const sidebarLink = (page: Page, name: string) =>
 
 export const sidebarSection = (page: Page, name: string) =>
   page.getByRole("complementary").getByRole("group", { name, exact: true });
+
+/** What the app asked the fake Razorpay for, oldest first. */
+export async function razorpayCalls(): Promise<
+  { method: string; path: string; body: Record<string, any> }[]
+> {
+  const res = await fetch(`${RAZORPAY_FAKE_URL}/calls`);
+  return res.json();
+}

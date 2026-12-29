@@ -9,7 +9,7 @@ import type { PlanChoice, SavedPayment } from "../setup-model";
 import { COMPLETE_SCHOOL, renderWithForm } from "./test-utils";
 
 function renderStep({
-  choice = "TRIAL",
+  choice = { plan: "PRO", cycle: "MONTHLY" },
   savedPayment = null,
   values = COMPLETE_SCHOOL,
 }: {
@@ -36,52 +36,93 @@ const planCard = (name: RegExp) =>
   screen.getByRole("radio", { name }).closest("label") as HTMLElement;
 
 describe("PlanStep", () => {
-  it("summarises the school before the plan choice", () => {
+  it("summarises the school before the plans", () => {
     renderStep();
-    const summary = screen.getByRole("region", { name: "Your school" });
+    const summary = screen.getByRole("region", {
+      name: "Your school details",
+    });
     for (const text of [
       "Delhi Public School",
       "dps-ranchi",
-      "1,500 students · 80 staff",
-      "01, Near Railway Station, Main Road, Ranchi, Jharkhand 834001",
-      "+91 9876543210 · office@dps.in",
-      "CBSE · CBSE 9-point",
+      "CBSE (9-point)",
       "2026–27",
       "3 classes · UKG to Grade 2",
-      "Mon – Sat · Single shift",
     ]) {
       expect(within(summary).getByText(text)).toBeInTheDocument();
     }
   });
 
-  it.each([
-    ["Edit profile", 1],
-    ["Edit location", 2],
-    ["Edit academic", 3],
-  ])("%s goes back to step %i", async (label, step) => {
+  it("Edit details goes back to the first step", async () => {
     const user = userEvent.setup();
     const { onEdit } = renderStep();
-    await user.click(screen.getByRole("button", { name: label }));
-    expect(onEdit).toHaveBeenCalledWith(step);
+    await user.click(
+      screen.getByRole("button", { name: "Edit school details" }),
+    );
+    expect(onEdit).toHaveBeenCalledWith(1);
   });
 
-  it("starts with the free trial selected and lets a paid plan be chosen", async () => {
+  it("offers no free plan, only plans with a trial", () => {
+    renderStep();
+    expect(
+      screen.getAllByRole("radio", { name: /, ₹|coming soon/ }),
+    ).toHaveLength(3);
+    expect(screen.queryByText(/^Free$/)).not.toBeInTheDocument();
+    expect(within(planCard(/^Basic/)).getByText("3 months free")).toBeVisible();
+    expect(within(planCard(/^Pro/)).getByText("3 months free")).toBeVisible();
+  });
+
+  it("shows the chosen plan as selected and lets another be chosen", async () => {
     const user = userEvent.setup();
     const { onChoiceChange } = renderStep();
     expect(
-      screen.getByRole("radio", { name: "Free trial for 14 days" }),
+      screen.getByRole("radio", { name: "Pro, ₹1,999 a month" }),
     ).toBeChecked();
+    expect(within(planCard(/^Pro/)).getByText("Pro selected")).toBeVisible();
 
     await user.click(
-      screen.getByRole("radio", { name: "Pro, ₹1,999 a month" }),
+      screen.getByRole("radio", { name: "Basic, ₹999 a month" }),
     );
-    expect(onChoiceChange).toHaveBeenCalledWith("PRO");
+    expect(onChoiceChange).toHaveBeenCalledWith({
+      plan: "BASIC",
+      cycle: "MONTHLY",
+    });
   });
 
-  it("shows the chosen plan as selected", () => {
-    renderStep({ choice: "ENTERPRISE" });
-    expect(screen.getByRole("radio", { name: /Enterprise/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Free trial/ })).not.toBeChecked();
+  it("switches to yearly prices", async () => {
+    const user = userEvent.setup();
+    const { onChoiceChange } = renderStep();
+    expect(screen.getByText("Save up to 20%")).toBeVisible();
+    await user.click(screen.getByRole("radio", { name: /Yearly/ }));
+    expect(onChoiceChange).toHaveBeenCalledWith({
+      plan: "PRO",
+      cycle: "YEARLY",
+    });
+  });
+
+  it("prices every plan for the chosen cycle", () => {
+    renderStep({ choice: { plan: "BASIC", cycle: "YEARLY" } });
+    expect(
+      screen.getByRole("radio", { name: "Basic, ₹9,590 a year" }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: "Pro, ₹19,190 a year" }),
+    ).not.toBeChecked();
+  });
+
+  it("shows Enterprise as coming soon and can't be chosen", () => {
+    renderStep();
+    const enterprise = screen.getByRole("radio", {
+      name: "Enterprise, coming soon",
+    });
+    expect(enterprise).toBeDisabled();
+    expect(
+      within(planCard(/^Enterprise/)).getAllByText("Coming soon"),
+    ).not.toHaveLength(0);
+  });
+
+  it("marks the most popular plan", () => {
+    renderStep();
+    expect(within(planCard(/^Pro/)).getByText("Most popular")).toBeVisible();
   });
 
   it("flags the plan that fits the school and warns about ones that don't", () => {
@@ -99,39 +140,34 @@ describe("PlanStep", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("marks the popular plan when the size is unknown", () => {
-    renderStep({ values: { ...COMPLETE_SCHOOL, expectedStudents: undefined } });
-    expect(within(planCard(/^Pro/)).getByText("Popular")).toBeInTheDocument();
-    expect(screen.queryByText("Fits your school")).not.toBeInTheDocument();
+  it("explains AutoPay: UPI where it fits, card or net banking above ₹15,000", () => {
+    renderStep();
+    expect(
+      screen.getByText(/with UPI \(or a card or net banking\)/),
+    ).toBeVisible();
+
+    renderStep({ choice: { plan: "PRO", cycle: "YEARLY" } });
+    expect(
+      screen.getByText(/so this one is paid by card or net banking/),
+    ).toBeVisible();
   });
 
-  it("warns when the school is bigger than the trial allows", () => {
-    renderStep({ values: { ...COMPLETE_SCHOOL, expectedStudents: 2500 } });
-    expect(
-      within(planCard(/Free trial/)).getByText(
-        "Covers 2,000 students; you expect 2,500.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(planCard(/^Enterprise/)).getByText("Fits your school"),
-    ).toBeInTheDocument();
-  });
-
-  it("confirms a saved payment instead of offering plans again", () => {
+  it("confirms an approved AutoPay instead of offering plans again", () => {
     renderStep({
       savedPayment: {
         plan: "BASIC",
-        razorpay_order_id: "order_1",
+        cycle: "MONTHLY",
+        razorpay_subscription_id: "sub_1",
         razorpay_payment_id: "pay_1",
         razorpay_signature: "sig",
       },
     });
+    expect(screen.getByRole("status")).toHaveTextContent("AutoPay is set up");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "We received your payment",
+      "Your Basic trial is ready.",
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Your Basic plan is paid.",
-    );
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("radio", { name: /Basic/ }),
+    ).not.toBeInTheDocument();
   });
 });

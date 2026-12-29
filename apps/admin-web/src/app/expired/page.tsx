@@ -16,8 +16,8 @@ export default function ExpiredPage() {
       </h1>
 
       <p className="text-sm text-muted-foreground mb-2 max-w-md">
-        Your trial or subscription period has concluded. Renew your plan to
-        restore full administrative access.
+        Your trial or paid time has ended. Turn on AutoPay for a plan to get
+        back in.
       </p>
 
       <div className="flex items-center gap-2 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 text-xs px-3.5 py-1.5 rounded-full my-4">
@@ -33,7 +33,7 @@ export default function ExpiredPage() {
           className="h-11 px-6 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors shadow-sm"
         >
           <Sparkles className="w-4 h-4" />
-          Choose a Plan & Renew
+          Choose a plan & turn on AutoPay
           <ArrowRight className="w-4 h-4" />
         </Link>
 

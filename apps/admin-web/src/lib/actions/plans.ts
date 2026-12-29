@@ -13,14 +13,15 @@ import {
   readPlanRows,
 } from "@/lib/plan-catalog";
 import { applyPlanInput, parsePlanInput, planToRow } from "@/lib/plan-input";
-import { PLAN_IDS, isPlanId } from "@/lib/plans";
+import { PLAN_IDS, isAvailablePlan, isPlanId } from "@/lib/plans";
 
 /**
  * Saves one plan as the super admin edited it (U1). Every plan gets a row
  * the first time, so the catalogue lives in one place; after that only the
  * edited plan changes, apart from clearing "most popular" on the others.
- * New prices apply to the next checkout; limits and modules apply to every
- * school on the plan at once.
+ * New prices apply to the next AutoPay checkout (schools already on AutoPay
+ * keep the price they approved); limits and modules apply to every school on
+ * the plan at once. At least one plan stays open to new schools.
  */
 export async function updatePlan(planId: string, input: unknown) {
   const user = await getSuperAdminSession();
@@ -38,6 +39,9 @@ export async function updatePlan(planId: string, input: unknown) {
         planId,
         parsed.data,
       );
+      if (!PLAN_IDS.some((id) => isAvailablePlan(next[id]))) {
+        throw new Error("ALL_COMING_SOON");
+      }
       for (const id of PLAN_IDS) {
         const row = planToRow(next[id]);
         await tx.planConfig.upsert({
@@ -51,6 +55,11 @@ export async function updatePlan(planId: string, input: unknown) {
       }
     });
   } catch (e) {
+    if (e instanceof Error && e.message === "ALL_COMING_SOON") {
+      return {
+        error: "Keep at least one plan open; new schools need one to start.",
+      };
+    }
     return { error: actionErrorMessage(e) };
   }
 

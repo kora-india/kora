@@ -95,13 +95,12 @@ export function Topbar({
             {subscription?.isTrial ? (
               <Link
                 href="/billing"
-                title="Choose a plan"
+                title="Plan & billing"
                 className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-50 dark:bg-violet-950/50 border border-violet-200 dark:border-violet-800 text-xs font-semibold text-violet-700 dark:text-violet-300 shadow-xs hover:bg-violet-100 dark:hover:bg-violet-900/50 transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 animate-pulse" />
                 <span className="hidden md:inline">
-                  Free trial · {subscription.daysRemaining}d left · Choose a
-                  plan
+                  {activePlanName} trial · {subscription.daysRemaining}d left
                 </span>
                 <span className="md:hidden">
                   {subscription.daysRemaining}d trial
@@ -110,14 +109,15 @@ export function Topbar({
             ) : subscription?.isPastDue ? (
               <Link
                 href="/billing"
-                title="Renew your plan"
+                title="Plan & billing"
                 className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-700 dark:text-amber-300 shadow-xs hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 <span className="hidden md:inline">
-                  {activePlanName} · Renew ({subscription.daysRemaining}d grace)
+                  {activePlanName} · Payment due ({subscription.daysRemaining}d
+                  left)
                 </span>
-                <span className="md:hidden">Renew</span>
+                <span className="md:hidden">Payment due</span>
               </Link>
             ) : (
               <div
@@ -129,8 +129,6 @@ export function Topbar({
                     "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border-violet-200 dark:border-violet-800/60",
                   activePlan === "BASIC" &&
                     "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800/60",
-                  activePlan === "FREE" &&
-                    "bg-slate-100 text-slate-700 dark:bg-slate-800/60 dark:text-slate-300 border-slate-200 dark:border-slate-700",
                 )}
               >
                 {activePlan === "ENTERPRISE" && (
@@ -141,9 +139,6 @@ export function Topbar({
                 )}
                 {activePlan === "BASIC" && (
                   <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                )}
-                {activePlan === "FREE" && (
-                  <Sparkles className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 )}
                 <span className="hidden sm:inline">{activePlanName} Plan</span>
               </div>

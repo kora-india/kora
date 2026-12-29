@@ -35,9 +35,9 @@ The core foundation of the multi-tenant school management platform is fully oper
 ### 🏢 Core Multi-Tenancy & Subscriptions
 
 - **School Management:** Support for multiple schools within the same database, logically separated by `schoolId`.
-- **Subscription Plans & Quota Enforcement:** Built-in support for multiple tiers (`FREE`, `BASIC`, `PRO`, `ENTERPRISE`) with strict server-side quota enforcement on active students, teachers, and classes via `plan_limits` guardrails. See the complete specification in [PLANS_AND_SUBSCRIPTIONS.md](file:///Users/kanhaiyapandey/projects/schoolos/PLANS_AND_SUBSCRIPTIONS.md).
+- **Subscription Plans & Quota Enforcement:** Built-in support for multiple tiers (`BASIC`, `PRO`, `ENTERPRISE`; there is no free plan) with strict server-side quota enforcement on active students, teachers, and classes via `plan_limits` guardrails. See the complete specification in [PLANS_AND_SUBSCRIPTIONS.md](file:///Users/kanhaiyapandey/projects/schoolos/PLANS_AND_SUBSCRIPTIONS.md).
 - **Plan Validity & State Lifecycle:** Automated subscription tracking supporting `TRIAL`, `ACTIVE`, `PAST_DUE`, `EXPIRED`, and `CANCELLED` states with validity windows (`currentPeriodStart` to `currentPeriodEnd`), 7-day grace periods, and `/suspended` route protection.
-- **Free Trial Functionality:** 14-day full-featured Pro trial upon registration without upfront credit card requirements, countdown indicators, and graceful downgrade or checkout transitions.
+- **Free Trial Functionality:** 3-month trial of Basic or Pro upon registration, started by approving a Razorpay AutoPay mandate (UPI first) that first charges when the trial ends, with countdown indicators in the top bar.
 - **Academic Sessions:** Ability to manage multiple academic years and assign structures to specific sessions.
 
 ### 🔐 Authentication & RBAC

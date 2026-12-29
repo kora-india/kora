@@ -60,6 +60,8 @@ function mockFetch(overrides: Record<string, Handler> = {}) {
         },
       ]);
     }
+    if (url.includes("/api/payment/subscribe"))
+      return jsonResponse({ subscriptionId: "sub_1" });
     if (url.includes("/api/school/create"))
       return jsonResponse({ schoolId: "school-1" });
     return jsonResponse({ error: `Unexpected ${url}` }, { status: 500 });
@@ -91,15 +93,33 @@ function resumeAtPlanStep() {
 }
 
 const PAYMENT: SavedPayment = {
-  plan: "PRO",
-  razorpay_order_id: "order_1",
+  plan: "BASIC",
+  cycle: "YEARLY",
+  razorpay_subscription_id: "sub_1",
   razorpay_payment_id: "pay_1",
   razorpay_signature: "sig_1",
 };
 
+/** Razorpay Checkout that approves AutoPay as soon as it opens. */
+function approveInRazorpay() {
+  const Razorpay = vi.fn(function (this: { open: () => void }, options: any) {
+    this.open = () =>
+      options.handler({
+        razorpay_subscription_id: options.subscription_id,
+        razorpay_payment_id: "pay_1",
+        razorpay_signature: "sig_1",
+      });
+  });
+  vi.stubGlobal("Razorpay", Razorpay);
+  return Razorpay;
+}
+
+const START = "Start 3-month free trial";
+
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
+  approveInRazorpay();
 });
 
 afterEach(() => {
@@ -125,7 +145,7 @@ describe("SetupWizard", () => {
     ).toHaveAccessibleDescription("Enter roughly how many students you have");
   });
 
-  it("walks through every step and starts a free trial", async () => {
+  it("walks through every step and starts the trial with AutoPay", async () => {
     const created = deferred<Response>();
     const fetchMock = mockFetch({
       "/api/school/create": () => created.promise,
@@ -171,15 +191,17 @@ describe("SetupWizard", () => {
     await user.click(continueButton());
 
     // Plan
-    expect(heading()).toHaveTextContent("Review and choose how to start");
+    expect(heading()).toHaveTextContent("Choose your plan");
     expect(
-      within(screen.getByRole("region", { name: "Your school" })).getByText(
-        "5 classes · Grade 1 to Grade 5",
-      ),
+      within(
+        screen.getByRole("region", { name: "Your school details" }),
+      ).getByText("5 classes · Grade 1 to Grade 5"),
     ).toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", { name: "Start 14-day free trial" }),
-    );
+    // 1,500 students: Pro is recommended and chosen.
+    expect(
+      screen.getByRole("radio", { name: "Pro, ₹1,999 a month" }),
+    ).toBeChecked();
+    await user.click(screen.getByRole("button", { name: START }));
 
     expect(
       await screen.findByRole("heading", {
@@ -197,7 +219,10 @@ describe("SetupWizard", () => {
       name: "Delhi Public School",
       subdomain: "delhi-public-school",
       plan: "PRO",
-      trial: true,
+      cycle: "MONTHLY",
+      razorpay_subscription_id: "sub_1",
+      razorpay_payment_id: "pay_1",
+      razorpay_signature: "sig_1",
       expectedStudents: "1500",
       city: "Ranchi",
       state: "Jharkhand",
@@ -209,7 +234,12 @@ describe("SetupWizard", () => {
     expect(bodyOf(fetchMock, "/api/school/create")).not.toHaveProperty(
       "logoUrl",
     );
-    expect(callsTo(fetchMock, "create-order")).toHaveLength(0);
+    expect(bodyOf(fetchMock, "/api/payment/subscribe")).toEqual({
+      plan: "PRO",
+      cycle: "MONTHLY",
+      purpose: "SETUP",
+      subdomain: "delhi-public-school",
+    });
     expect(mocks.update).toHaveBeenCalledWith({ schoolId: "school-1" });
     expect(localStorage.getItem(draftKey("user-1"))).toBeNull();
   });
@@ -257,16 +287,20 @@ describe("SetupWizard", () => {
     resumeAtPlanStep();
     const user = userEvent.setup();
     render(<SetupWizard plans={DEFAULT_PLANS} />);
-    await waitFor(() => expect(heading()).toHaveTextContent("Review"));
+    await waitFor(() =>
+      expect(heading()).toHaveTextContent("Choose your plan"),
+    );
 
-    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    await user.click(
+      screen.getByRole("button", { name: "Edit school details" }),
+    );
     expect(heading()).toHaveTextContent("Tell us about your school");
     const name = screen.getByLabelText("School name");
     await user.clear(name);
     await user.type(name, "DPS Ranchi");
 
     await user.click(screen.getByRole("button", { name: /^Plan/ }));
-    expect(heading()).toHaveTextContent("Review");
+    expect(heading()).toHaveTextContent("Choose your plan");
     expect(screen.getByText("DPS Ranchi")).toBeInTheDocument();
   });
 
@@ -278,9 +312,13 @@ describe("SetupWizard", () => {
     });
     const user = userEvent.setup();
     render(<SetupWizard plans={DEFAULT_PLANS} />);
-    await waitFor(() => expect(heading()).toHaveTextContent("Review"));
+    await waitFor(() =>
+      expect(heading()).toHaveTextContent("Choose your plan"),
+    );
 
-    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    await user.click(
+      screen.getByRole("button", { name: "Edit school details" }),
+    );
     await user.click(screen.getByRole("button", { name: /^Plan/ }));
 
     expect(heading()).toHaveTextContent("Where is your school?");
@@ -331,9 +369,7 @@ describe("SetupWizard", () => {
       expect(callsTo(fetchMock, "check-subdomain")).toHaveLength(1),
     );
 
-    await user.click(
-      await screen.findByRole("button", { name: "Start 14-day free trial" }),
-    );
+    await user.click(await screen.findByRole("button", { name: START }));
 
     await waitFor(() =>
       expect(heading()).toHaveTextContent("Tell us about your school"),
@@ -345,64 +381,61 @@ describe("SetupWizard", () => {
     expect(mocks.openDashboard).not.toHaveBeenCalled();
   });
 
-  it("pays for a plan, keeps the payment, then creates the school", async () => {
+  it("approves AutoPay for the chosen plan and cycle, keeps it, then creates the school", async () => {
     let paymentWhenCreating: SavedPayment | null = null;
     const fetchMock = mockFetch({
-      "create-order": () =>
-        jsonResponse({ orderId: "order_1", amount: 199900, currency: "INR" }),
       "/api/school/create": () => {
         paymentWhenCreating = readSavedPayment("user-1");
         return jsonResponse({ schoolId: "school-1" });
       },
     });
-    const Razorpay = vi.fn(function (this: { open: () => void }, options: any) {
-      this.open = () =>
-        options.handler({
-          razorpay_payment_id: "pay_1",
-          razorpay_order_id: "order_1",
-          razorpay_signature: "sig_1",
-        });
-    });
-    vi.stubGlobal("Razorpay", Razorpay);
+    const Razorpay = approveInRazorpay();
     resumeAtPlanStep();
     const user = userEvent.setup();
     render(<SetupWizard plans={DEFAULT_PLANS} />);
 
     await user.click(
-      await screen.findByRole("radio", { name: "Pro, ₹1,999 a month" }),
+      await screen.findByRole("radio", { name: "Basic, ₹999 a month" }),
     );
+    await user.click(screen.getByRole("radio", { name: /Yearly/ }));
     expect(
-      screen.getByText(/Paid monthly through Razorpay/),
+      screen.getByRole("radio", { name: "Basic, ₹9,590 a year" }),
+    ).toBeChecked();
+    expect(
+      screen.getByText(/then ₹9,590 a year by AutoPay/),
     ).toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", { name: "Pay ₹1,999 & create school" }),
-    );
+    await user.click(screen.getByRole("button", { name: START }));
 
     await waitFor(() => expect(mocks.openDashboard).toHaveBeenCalled());
-    expect(bodyOf(fetchMock, "create-order")).toEqual({
-      plan: "PRO",
+    expect(bodyOf(fetchMock, "/api/payment/subscribe")).toEqual({
+      plan: "BASIC",
+      cycle: "YEARLY",
+      purpose: "SETUP",
       subdomain: "dps-ranchi",
     });
     expect(Razorpay).toHaveBeenCalledWith(
       expect.objectContaining({
-        amount: 199900,
-        currency: "INR",
-        order_id: "order_1",
-        description: "Pro plan",
+        subscription_id: "sub_1",
+        description: "Basic · 3 months free, then ₹9,590/year",
         prefill: expect.objectContaining({ contact: "9876543210" }),
       }),
     );
     expect(paymentWhenCreating).toEqual(PAYMENT);
     expect(bodyOf(fetchMock, "/api/school/create")).toMatchObject(PAYMENT);
-    expect(bodyOf(fetchMock, "/api/school/create")).not.toHaveProperty("trial");
     expect(localStorage.getItem(savedPaymentKey("user-1"))).toBeNull();
   });
 
-  it("re-enables paying when the payment window is closed", async () => {
-    mockFetch({
-      "create-order": () =>
-        jsonResponse({ orderId: "order_1", amount: 99900, currency: "INR" }),
-    });
+  it("can't choose a plan that's coming soon", async () => {
+    mockFetch();
+    resumeAtPlanStep();
+    render(<SetupWizard plans={DEFAULT_PLANS} />);
+    expect(
+      await screen.findByRole("radio", { name: "Enterprise, coming soon" }),
+    ).toBeDisabled();
+  });
+
+  it("re-enables the button when the AutoPay window is closed", async () => {
+    mockFetch();
     vi.stubGlobal(
       "Razorpay",
       vi.fn(function (this: { open: () => void }, options: any) {
@@ -413,35 +446,47 @@ describe("SetupWizard", () => {
     const user = userEvent.setup();
     render(<SetupWizard plans={DEFAULT_PLANS} />);
 
-    await user.click(
-      await screen.findByRole("radio", { name: "Basic, ₹999 a month" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Pay ₹999 & create school" }),
-    );
+    await user.click(await screen.findByRole("button", { name: START }));
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Pay ₹999 & create school" }),
-      ).toBeEnabled(),
+      expect(screen.getByRole("button", { name: START })).toBeEnabled(),
     );
     expect(mocks.openDashboard).not.toHaveBeenCalled();
   });
 
-  it("finishes with a saved payment instead of charging again", async () => {
+  it("goes back to the school ID when it's taken before AutoPay opens", async () => {
+    const Razorpay = approveInRazorpay();
+    mockFetch({
+      "/api/payment/subscribe": () =>
+        jsonResponse(
+          { error: "This school ID was just taken. Choose another one." },
+          { status: 409 },
+        ),
+    });
+    resumeAtPlanStep();
+    const user = userEvent.setup();
+    render(<SetupWizard plans={DEFAULT_PLANS} />);
+
+    await user.click(await screen.findByRole("button", { name: START }));
+
+    await waitFor(() =>
+      expect(heading()).toHaveTextContent("Tell us about your school"),
+    );
+    expect(Razorpay).not.toHaveBeenCalled();
+  });
+
+  it("finishes with an approved AutoPay instead of asking again", async () => {
     const fetchMock = mockFetch();
     writeSavedPayment("user-1", PAYMENT);
     resumeAtPlanStep();
     const user = userEvent.setup();
     render(<SetupWizard plans={DEFAULT_PLANS} />);
 
-    expect(
-      await screen.findByText("We received your payment"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("AutoPay is set up")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Finish setup" }));
 
     await waitFor(() => expect(mocks.openDashboard).toHaveBeenCalled());
-    expect(callsTo(fetchMock, "create-order")).toHaveLength(0);
+    expect(callsTo(fetchMock, "/api/payment/subscribe")).toHaveLength(0);
     expect(bodyOf(fetchMock, "/api/school/create")).toMatchObject(PAYMENT);
   });
 
@@ -458,9 +503,7 @@ describe("SetupWizard", () => {
     const user = userEvent.setup();
     render(<SetupWizard plans={DEFAULT_PLANS} />);
 
-    await user.click(
-      await screen.findByRole("button", { name: "Start 14-day free trial" }),
-    );
+    await user.click(await screen.findByRole("button", { name: START }));
 
     const dialog = await screen.findByRole("alertdialog", {
       name: "Your school is ready, almost",

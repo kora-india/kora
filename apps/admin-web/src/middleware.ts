@@ -13,6 +13,8 @@ const PUBLIC_PATHS = [
   "/api/cron",
   // Meta's delivery updates; checked by signature, not by login.
   "/api/whatsapp/webhook",
+  // Razorpay's AutoPay events; checked by signature, not by login.
+  "/api/payment/webhook",
   // Linked from Google's and Meta's consent screens, and from sign-up.
   "/privacy",
   "/terms",

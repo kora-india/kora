@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { PlanCatalog } from "@/lib/plans";
-import { trialOffer } from "./landing-content";
+import { TRIAL_MONTHS } from "@/lib/plans";
+import { trialPlanNames } from "./landing-content";
 
 export function CtaBand({ plans }: Readonly<{ plans: PlanCatalog }>) {
-  const trial = trialOffer(plans);
   return (
     <section
       aria-labelledby="cta-heading"
@@ -28,8 +28,8 @@ export function CtaBand({ plans }: Readonly<{ plans: PlanCatalog }>) {
             Transform your school today
           </h2>
           <p className="mt-3 text-lg text-violet-100">
-            Try every {trial.planName} feature free for {trial.days} days, and
-            see your school run more simply.
+            Try {trialPlanNames(plans)} free for {TRIAL_MONTHS} months, and see
+            your school run more simply.
           </p>
         </div>
         <div className="relative flex flex-col items-start gap-3 lg:items-center">

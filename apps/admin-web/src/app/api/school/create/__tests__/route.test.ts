@@ -35,35 +35,52 @@ function signInAs(id: string) {
   } as any);
 }
 
+/** When the stored checkouts' AutoPay first charges: the trial's end. */
+const TRIAL_END = new Date(Date.now() + 90 * 86_400_000);
+
+/**
+ * A setup checkout stored as /api/payment/subscribe leaves it, and the body
+ * the setup page sends once Checkout approves the mandate.
+ */
 async function signedPayload(overrides: Partial<Record<string, unknown>> = {}) {
   const currentRunId = Math.random().toString(36).substring(7);
-  const orderId =
-    (overrides.razorpay_order_id as string) || "order_" + currentRunId;
+  const subscriptionId =
+    (overrides.razorpay_subscription_id as string) || "sub_" + currentRunId;
   const paymentId =
     (overrides.razorpay_payment_id as string) || "pay_" + currentRunId;
   const plan = (overrides.plan as any) || "PRO";
+  const cycle = (overrides.cycle as any) || "MONTHLY";
   const signature =
     (overrides.razorpay_signature as string) ||
     crypto
       .createHmac("sha256", RAZORPAY_SECRET)
-      .update(orderId + "|" + paymentId)
+      .update(paymentId + "|" + subscriptionId)
       .digest("hex");
 
   if (overrides.skipOrder !== true) {
     await prisma.subscriptionOrder.create({
       data: {
-        orderId,
+        orderId: subscriptionId,
         userId: (overrides.orderUserId as string) || userId,
         plan: (overrides.orderPlan as any) || (plan === "ULTRA" ? "PRO" : plan),
+        billingCycle: (overrides.orderCycle as any) || cycle,
         amount: 199900,
         currency: "INR",
         status: (overrides.orderStatus as string) || "PENDING",
+        purpose: "SETUP",
+        startAt: TRIAL_END,
       },
     });
   }
 
-  const { skipOrder, orderUserId, orderPlan, orderStatus, ...cleanOverrides } =
-    overrides;
+  const {
+    skipOrder,
+    orderUserId,
+    orderPlan,
+    orderCycle,
+    orderStatus,
+    ...cleanOverrides
+  } = overrides;
 
   return {
     name: `Test School ${runId} ${currentRunId}`,
@@ -71,7 +88,8 @@ async function signedPayload(overrides: Partial<Record<string, unknown>> = {}) {
     phone: "9999999999",
     email: `owner-${currentRunId}@example.com`,
     plan,
-    razorpay_order_id: orderId,
+    cycle,
+    razorpay_subscription_id: subscriptionId,
     razorpay_payment_id: paymentId,
     razorpay_signature: signature,
     ...cleanOverrides,
@@ -130,14 +148,19 @@ describe("POST /api/school/create", () => {
     expect(school!.subdomain).toBe(payload.subdomain);
     expect(school!.plan).toBe("PRO");
 
+    // U2: the trial runs on the chosen plan until AutoPay first charges.
     const subscription = await prisma.subscription.findUnique({
       where: { schoolId: body.schoolId },
     });
-    expect(subscription).toBeDefined();
-    expect(subscription!.status).toBe("ACTIVE");
-    expect(subscription!.currentPeriodEnd!.getTime()).toBeGreaterThan(
-      subscription!.currentPeriodStart!.getTime(),
-    );
+    expect(subscription).toMatchObject({
+      plan: "PRO",
+      billingCycle: "MONTHLY",
+      status: "TRIAL",
+      trialEndsAt: TRIAL_END,
+      currentPeriodEnd: TRIAL_END,
+      razorpaySubscriptionId: payload.razorpay_subscription_id,
+      mandateStatus: "authenticated",
+    });
 
     const user = await prisma.user.findUnique({ where: { id: userId } });
     expect(user!.schoolId).toBe(body.schoolId);
@@ -168,7 +191,7 @@ describe("POST /api/school/create", () => {
 
     // Verify order is marked paid and tied to school
     const order = await prisma.subscriptionOrder.findUnique({
-      where: { orderId: payload.razorpay_order_id },
+      where: { orderId: payload.razorpay_subscription_id },
     });
     expect(order!.status).toBe("COMPLETED");
     expect(order!.paymentId).toBe(payload.razorpay_payment_id);
@@ -330,7 +353,18 @@ describe("POST /api/school/create", () => {
     const body = await res.json();
 
     expect(res.status).toBe(400);
-    expect(body.error).toMatch(/payment order is for plan BASIC/i);
+    expect(body.error).toMatch(/AutoPay is set up for the BASIC plan/i);
+  });
+
+  it("S4: rejects school creation when the billing cycle doesn't match", async () => {
+    const payload = await signedPayload({
+      subdomain: "cycle-mismatch-" + runId,
+      orderCycle: "MONTHLY",
+      cycle: "YEARLY",
+    });
+
+    const res = await POST(makeRequest(payload));
+    expect(res.status).toBe(400);
   });
 
   it("S4: rejects school creation when order has already been consumed", async () => {
@@ -387,7 +421,7 @@ describe("POST /api/school/create", () => {
     expect(first.status).toBe(409);
 
     const order = await prisma.subscriptionOrder.findUnique({
-      where: { orderId: paid.razorpay_order_id },
+      where: { orderId: paid.razorpay_subscription_id },
     });
     expect(order).toMatchObject({
       status: "PAID",
@@ -401,7 +435,7 @@ describe("POST /api/school/create", () => {
     const body = await retry.json();
     expect(retry.status).toBe(200);
     const done = await prisma.subscriptionOrder.findUnique({
-      where: { orderId: paid.razorpay_order_id },
+      where: { orderId: paid.razorpay_subscription_id },
     });
     expect(done).toMatchObject({
       status: "COMPLETED",
@@ -415,7 +449,7 @@ describe("POST /api/school/create", () => {
       orderStatus: "PAID",
     });
     await prisma.subscriptionOrder.update({
-      where: { orderId: paid.razorpay_order_id },
+      where: { orderId: paid.razorpay_subscription_id },
       data: { paymentId: "pay_someone_else_" + runId },
     });
     const res = await POST(makeRequest(paid));
@@ -440,20 +474,17 @@ describe("POST /api/school/create", () => {
     expect(res.status).toBe(409);
   });
 
-  // U2: the advertised trial.
-  it("starts a 14-day trial with every feature and no payment", async () => {
-    const res = await POST(
-      makeRequest({
-        name: `Trial School ${runId}`,
-        subdomain: "trial-" + runId,
-        phone: "9999999999",
-        email: `trial-${runId}@example.com`,
-        plan: "BASIC",
-        trial: true,
-        timezone: "Asia/Kolkata (IST)",
-        gradingSystem: "Percentage (0 - 100)",
-      }),
-    );
+  // U2: the advertised trial, on the plan the school chose.
+  it("starts the trial on the chosen plan and cycle", async () => {
+    const payload = await signedPayload({
+      name: `Trial School ${runId}`,
+      subdomain: "trial-" + runId,
+      plan: "BASIC",
+      cycle: "YEARLY",
+      timezone: "Asia/Kolkata (IST)",
+      gradingSystem: "Percentage (0 - 100)",
+    });
+    const res = await POST(makeRequest(payload));
     const body = await res.json();
     expect(res.status).toBe(200);
 
@@ -461,17 +492,18 @@ describe("POST /api/school/create", () => {
       where: { id: body.schoolId },
       include: { subscription: true },
     });
-    expect(school.plan).toBe("PRO");
+    expect(school.plan).toBe("BASIC");
     expect(school.timezone).toBe("Asia/Kolkata");
     expect(school.gradingSystem).toBeNull();
-    expect(school.subscription?.status).toBe("TRIAL");
-    const days =
-      (school.subscription!.trialEndsAt!.getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(13.9);
-    expect(days).toBeLessThanOrEqual(14);
+    expect(school.subscription).toMatchObject({
+      plan: "BASIC",
+      billingCycle: "YEARLY",
+      status: "TRIAL",
+      trialEndsAt: TRIAL_END,
+    });
   }, 60000);
 
-  it("requires payment details unless it is a trial", async () => {
+  it("requires an approved AutoPay mandate", async () => {
     const res = await POST(
       makeRequest({
         name: `Unpaid School ${runId}`,
@@ -482,7 +514,10 @@ describe("POST /api/school/create", () => {
       }),
     );
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/payment details/i);
+    const school = await prisma.school.findUnique({
+      where: { subdomain: "unpaid-" + runId },
+    });
+    expect(school).toBeNull();
   });
 
   it("creates catalogue classes in catalogue order", async () => {

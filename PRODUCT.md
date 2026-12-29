@@ -19,7 +19,7 @@ Kora runs a school's day-to-day records in one place: students and staff, attend
 - WhatsApp is built in: fee receipts and reminders go to parents on WhatsApp.
 - Works offline: the teacher app saves work on the phone and sends it later; the desktop app is available too.
 - Simple enough for a small school to set up and run alone.
-- Priced for small and mid-size Indian schools, with a 14-day free trial (prices come from the live plan catalogue, never hard-coded).
+- Priced for small and mid-size Indian schools, with a 3-month free trial of Basic or Pro that starts with a Razorpay AutoPay mandate (prices come from the live plan catalogue, never hard-coded).
 
 ## Operating Context
 

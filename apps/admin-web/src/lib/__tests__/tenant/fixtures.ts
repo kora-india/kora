@@ -795,15 +795,15 @@ export async function seedSchool(
 
   await prisma.subscriptionOrder.create({
     data: {
-      orderId: `order-${lower}-${run}`,
+      orderId: `sub-${lower}-${run}`,
       userId: admin.id,
       plan: "PRO",
       amount: amount * 100,
       schoolId: id,
-      purpose: "RENEWAL",
+      purpose: "AUTOPAY",
     },
   });
-  t.order = `order-${lower}-${run}`;
+  t.order = `sub-${lower}-${run}`;
 
   return t;
 }
@@ -834,6 +834,8 @@ const models = Prisma.dmmf.datamodel.models;
 export const GLOBAL_MODELS: Record<string, string> = {
   PlanLimit: "plan limits are the same for every school",
   PlanConfig: "the plan catalogue is the same for every school",
+  RazorpayPlan:
+    "Razorpay's copy of each plan price, shared by every school on that price",
   Otp: "sign-up codes are keyed by email before any school exists",
   WhatsAppOptOut:
     "a parent's STOP is keyed by phone; one Kora number sends for every school",

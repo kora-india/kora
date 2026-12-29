@@ -36,7 +36,7 @@ export default async function TransportPage() {
 
   const plans = await getPlanCatalog();
   const canAccess = hasFeatureAccess(
-    school?.plan || "FREE",
+    school?.plan || "BASIC",
     school?.subscription?.status || "ACTIVE",
     "TRANSPORT",
     plans,

@@ -102,8 +102,9 @@ import * as noticesRoute from "../../app/api/notices/route";
 import * as studentsRoute from "../../app/api/students/route";
 import * as starterDataRoute from "../../app/api/school/starter-data/route";
 import * as schoolCreateRoute from "../../app/api/school/create/route";
-import * as createOrderRoute from "../../app/api/payment/create-order/route";
-import * as verifyRoute from "../../app/api/payment/verify/route";
+import * as subscribeRoute from "../../app/api/payment/subscribe/route";
+import * as confirmRoute from "../../app/api/payment/confirm/route";
+import * as cancelRoute from "../../app/api/payment/cancel/route";
 import * as generateFeesRoute from "../../app/api/cron/generate-fees/route";
 import * as lateFeesRoute from "../../app/api/cron/apply-late-fees/route";
 
@@ -224,10 +225,11 @@ const request = (url: string, body?: unknown, headers?: HeadersInit) =>
   });
 
 const RAZORPAY_SECRET = "tenant-test-secret";
-const signature = (orderId: string, paymentId: string) =>
+/** Checkout's signature for approving a subscription. */
+const signature = (subscriptionId: string, paymentId: string) =>
   crypto
     .createHmac("sha256", RAZORPAY_SECRET)
-    .update(`${orderId}|${paymentId}`)
+    .update(`${paymentId}|${subscriptionId}`)
     .digest("hex");
 
 // ---------------------------------------------------------------------------
@@ -932,7 +934,7 @@ const CASES: Record<string, Case> = {
     superAdmin: true,
   },
   "schools.updateSchoolPlan": {
-    call: (t) => schools.updateSchoolPlan(t.school, "FREE"),
+    call: (t) => schools.updateSchoolPlan(t.school, "BASIC"),
     superAdmin: true,
   },
 
@@ -1297,29 +1299,34 @@ const CASES: Record<string, Case> = {
       ),
     own: "only for a login that has no school yet",
   },
-  "route:POST /api/payment/create-order": {
+  "route:POST /api/payment/subscribe": {
     call: async () =>
       json(
-        await createOrderRoute.POST(
-          request("/api/payment/create-order", {
+        await subscribeRoute.POST(
+          request("/api/payment/subscribe", {
             plan: "PRO",
-            purpose: "RENEWAL",
+            cycle: "YEARLY",
+            purpose: "AUTOPAY",
           }),
         ),
       ),
     own: "needs Razorpay",
   },
-  "route:POST /api/payment/verify": {
+  "route:POST /api/payment/confirm": {
     call: async (t) =>
       json(
-        await verifyRoute.POST(
-          request("/api/payment/verify", {
-            razorpay_order_id: t.order,
+        await confirmRoute.POST(
+          request("/api/payment/confirm", {
+            razorpay_subscription_id: t.order,
             razorpay_payment_id: `pay_${t.tag}_${run}`,
             razorpay_signature: signature(t.order, `pay_${t.tag}_${run}`),
           }),
         ),
       ),
+  },
+  "route:POST /api/payment/cancel": {
+    call: async () => json(await cancelRoute.POST()),
+    own: "needs Razorpay, and acts only on the caller's own school",
   },
 };
 
@@ -1344,6 +1351,8 @@ const NOT_CASES: Record<string, string> = {
     "Meta's one-time setup check; reads no rows",
   "route:POST /api/whatsapp/webhook":
     "signed by Meta, not a login; finds messages by WhatsApp's own id and opt-outs by phone",
+  "route:POST /api/payment/webhook":
+    "signed by Razorpay, not a login; finds the school by its own Razorpay subscription id",
 };
 
 // ---------------------------------------------------------------------------

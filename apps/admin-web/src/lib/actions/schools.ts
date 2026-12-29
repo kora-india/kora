@@ -24,7 +24,7 @@ const CreateSchoolSchema = z.object({
   address: z.string().optional(),
   phone: z.string().optional(),
   email: z.string().email("Valid email required").optional().or(z.literal("")),
-  plan: z.enum(["FREE", "BASIC", "PRO", "ENTERPRISE"]).default("FREE"),
+  plan: z.enum(["BASIC", "PRO", "ENTERPRISE"]).default("BASIC"),
   adminName: z.string().min(2, "Admin name required"),
   adminEmail: z.string().email("Valid admin email required"),
   seedDefaultClasses: z.boolean().default(false),
@@ -210,7 +210,7 @@ export async function updateSchoolPlan(schoolId: string, plan: string) {
   const user = await getSuperAdminSession();
   if (!user) return { error: "Unauthorized" };
 
-  const validPlans = ["FREE", "BASIC", "PRO", "ENTERPRISE"];
+  const validPlans = ["BASIC", "PRO", "ENTERPRISE"];
   if (!validPlans.includes(plan)) return { error: "Invalid plan" };
 
   try {

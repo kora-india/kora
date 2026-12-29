@@ -27,7 +27,6 @@ export default async function SubscriptionsPage() {
   });
 
   const planCounts: Record<string, number> = {
-    FREE: 0,
     BASIC: 0,
     PRO: 0,
     ENTERPRISE: 0,

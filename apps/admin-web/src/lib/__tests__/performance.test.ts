@@ -29,7 +29,6 @@ describe("Performance Optimizations (P1 - P10)", () => {
     it("returns pre-populated plan limits map without N+1 individual queries", async () => {
       const map = await getAllPlanLimitsMap();
       expect(map).toBeInstanceOf(Map);
-      expect(map.has("FREE")).toBe(true);
       expect(map.has("BASIC")).toBe(true);
       expect(map.has("PRO")).toBe(true);
       expect(map.has("ENTERPRISE")).toBe(true);

@@ -34,9 +34,14 @@ const MODULE_KEYS = PLAN_MODULES.map((m) => m.key) as [
 export const PlanInputSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(40),
   tagline: z.string().trim().min(1, "Tagline is required").max(120),
+  // Razorpay's smallest charge is ₹1.
   monthlyPriceInr: wholeNumber
     .int("Whole rupees only")
-    .min(0)
+    .min(1, "A plan costs at least ₹1")
+    .max(MAX_PLAN_PRICE_INR),
+  yearlyPriceInr: wholeNumber
+    .int("Whole rupees only")
+    .min(1, "A plan costs at least ₹1")
     .max(MAX_PLAN_PRICE_INR),
   maxStudents: limit,
   maxTeachers: limit,
@@ -49,6 +54,7 @@ export const PlanInputSchema = z.object({
     .min(1, "Add at least one benefit")
     .max(MAX_BENEFITS, `At most ${MAX_BENEFITS} benefits`),
   popular: z.boolean(),
+  comingSoon: z.boolean(),
 });
 
 export type PlanInput = z.input<typeof PlanInputSchema>;
@@ -62,9 +68,9 @@ const failure = (fieldErrors: PlanFieldErrors) => ({
   fieldErrors,
 });
 
-/** Checks `input` for plan `id`: Free stays free, paid plans cost at least ₹1. */
+/** Checks `input` for plan `id`. */
 export function parsePlanInput(
-  id: PlanId,
+  _id: PlanId,
   input: unknown,
 ): { data: ParsedPlanInput } | { error: string; fieldErrors: PlanFieldErrors } {
   const parsed = PlanInputSchema.safeParse(input);
@@ -76,16 +82,9 @@ export function parsePlanInput(
     return failure(fieldErrors);
   }
   const data = parsed.data;
-  if (id === "FREE" && data.monthlyPriceInr !== 0) {
-    return failure({ monthlyPriceInr: "The Free plan can't have a price" });
-  }
-  if (id === "FREE" && data.popular) {
-    return failure({ popular: "Only a paid plan can be marked most popular" });
-  }
-  // Razorpay's smallest charge is ₹1.
-  if (id !== "FREE" && data.monthlyPriceInr < 1) {
+  if (data.comingSoon && data.popular) {
     return failure({
-      monthlyPriceInr: "A paid plan costs at least ₹1 a month",
+      popular: "A plan that's coming soon can't be marked most popular",
     });
   }
   return { data };
@@ -100,12 +99,14 @@ export function planToInput(plan: PlanDefinition): PlanInput {
     name: plan.name,
     tagline: plan.tagline,
     monthlyPriceInr: plan.monthlyPriceInr,
+    yearlyPriceInr: plan.yearlyPriceInr,
     maxStudents: toLimit(plan.limits.maxStudents),
     maxTeachers: toLimit(plan.limits.maxTeachers),
     maxClasses: toLimit(plan.limits.maxClasses),
     modules: [...plan.modules],
     features: [...plan.features],
     popular: Boolean(plan.popular),
+    comingSoon: Boolean(plan.comingSoon),
   };
 }
 
@@ -121,6 +122,7 @@ export function applyPlanInput(
     name: data.name,
     tagline: data.tagline,
     monthlyPriceInr: data.monthlyPriceInr,
+    yearlyPriceInr: data.yearlyPriceInr,
     limits: {
       maxStudents: fromLimit(data.maxStudents),
       maxTeachers: fromLimit(data.maxTeachers),
@@ -129,6 +131,7 @@ export function applyPlanInput(
     modules: data.modules,
     features: data.features,
     popular: data.popular,
+    comingSoon: data.comingSoon,
   };
   if (data.popular) {
     for (const other of PLAN_IDS) {
@@ -144,11 +147,13 @@ export function planToRow(plan: PlanDefinition) {
     name: plan.name,
     tagline: plan.tagline,
     monthlyPriceInr: plan.monthlyPriceInr,
+    yearlyPriceInr: plan.yearlyPriceInr,
     maxStudents: toLimit(plan.limits.maxStudents),
     maxTeachers: toLimit(plan.limits.maxTeachers),
     maxClasses: toLimit(plan.limits.maxClasses),
     modules: plan.modules,
     benefits: plan.features,
     popular: Boolean(plan.popular),
+    comingSoon: Boolean(plan.comingSoon),
   };
 }

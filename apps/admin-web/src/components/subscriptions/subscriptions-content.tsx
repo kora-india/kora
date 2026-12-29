@@ -20,6 +20,7 @@ import {
   PLAN_IDS,
   PLAN_MODULES,
   formatLimit,
+  yearlySavingPercent,
   type PlanCatalog,
   type PlanId,
 } from "@/lib/plans";
@@ -49,7 +50,6 @@ interface SubscriptionsContentProps {
 }
 
 const BADGE_COLORS: Record<PlanId, string> = {
-  FREE: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
   BASIC: "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
   PRO: "bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
   ENTERPRISE:
@@ -126,7 +126,7 @@ export function SubscriptionsContent({
       {/* Plan Tiers Grid */}
       <div
         id="tour-subscriptions-stats"
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5"
+        className="grid grid-cols-1 md:grid-cols-3 gap-5"
       >
         {PLAN_IDS.map((id) => {
           const plan = plans[id];
@@ -153,22 +153,28 @@ export function SubscriptionsContent({
                   >
                     {plan.name}
                   </span>
-                  <span className="text-xs text-muted-foreground font-semibold">
+                  <span className="flex items-center gap-2 text-xs text-muted-foreground font-semibold">
+                    {plan.comingSoon && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                        Coming soon
+                      </span>
+                    )}
                     {count} {count === 1 ? "School" : "Schools"}
                   </span>
                 </div>
 
                 <div className="mt-4 mb-2">
                   <span className="text-3xl font-extrabold text-foreground">
-                    {plan.monthlyPriceInr === 0
-                      ? "Free"
-                      : formatCurrency(plan.monthlyPriceInr)}
+                    {formatCurrency(plan.monthlyPriceInr)}
                   </span>
-                  {plan.monthlyPriceInr > 0 && (
-                    <span className="text-xs text-muted-foreground font-medium">
-                      /mo
-                    </span>
-                  )}
+                  <span className="text-xs text-muted-foreground font-medium">
+                    /mo
+                  </span>
+                  <p className="text-xs text-muted-foreground">
+                    {formatCurrency(plan.yearlyPriceInr)} /yr
+                    {yearlySavingPercent(plan) > 0 &&
+                      ` · ${yearlySavingPercent(plan)}% off`}
+                  </p>
                 </div>
                 <p className="text-[11px] text-muted-foreground min-h-[32px]">
                   {plan.tagline}

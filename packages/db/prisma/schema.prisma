@@ -37,7 +37,7 @@ model School {
   schoolShift                 String?
   workingDays                 String[]
   gradingSystem               String?
-  plan                        SubscriptionPlan     @default(FREE)
+  plan                        SubscriptionPlan     @default(BASIC)
   isActive                    Boolean              @default(true)
   lateFeeEnabled              Boolean              @default(false)
   lateFeeAmount               Decimal?             @db.Decimal(10, 2)
@@ -104,41 +104,58 @@ model School {
 }
 
 model Subscription {
-  id                 String             @id @default(cuid())
-  schoolId           String             @unique
-  plan               SubscriptionPlan   @default(FREE)
-  status             SubscriptionStatus @default(TRIAL)
-  trialEndsAt        DateTime?
-  currentPeriodStart DateTime?
-  currentPeriodEnd   DateTime?
-  cancelledAt        DateTime?
-  cancelReason       String?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  school             School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  id                     String             @id @default(cuid())
+  schoolId               String             @unique
+  plan                   SubscriptionPlan   @default(BASIC)
+  status                 SubscriptionStatus @default(TRIAL)
+  /// How often AutoPay charges.
+  billingCycle           BillingCycle       @default(MONTHLY)
+  trialEndsAt            DateTime?
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelledAt            DateTime?
+  cancelReason           String?
+  /// The Razorpay subscription behind the school's AutoPay mandate.
+  razorpaySubscriptionId String?            @unique
+  /// Razorpay's status for that subscription: authenticated (approved, first
+  /// charge still to come), active, pending (a charge failed, retrying),
+  /// halted (retries used up), paused, cancelled, completed or expired.
+  mandateStatus          String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  school                 School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
 
   @@map("subscriptions")
 }
 
+/// One AutoPay checkout: a Razorpay subscription the school admin is asked
+/// to approve. Kept so the approval can be checked, and retried without a
+/// second mandate if creating the school fails.
 model SubscriptionOrder {
-  id        String           @id @default(cuid())
-  orderId   String           @unique
-  userId    String
-  plan      SubscriptionPlan
-  amount    Int
-  currency  String           @default("INR")
-  /// PENDING (checkout opened), PAID (payment verified, not yet used),
-  /// COMPLETED (school created or subscription renewed).
-  status    String           @default("PENDING")
-  paymentId String?          @unique
-  /// Setup orders: set once the school exists. Renewals: the school renewed.
-  schoolId  String?
-  /// SETUP (pays for a new school) or RENEWAL (an existing school).
-  purpose   String           @default("SETUP")
+  id           String           @id @default(cuid())
+  /// The Razorpay subscription (sub_...).
+  orderId      String           @unique
+  userId       String
+  plan         SubscriptionPlan
+  billingCycle BillingCycle     @default(MONTHLY)
+  /// One charge, in paise.
+  amount       Int
+  currency     String           @default("INR")
+  /// When AutoPay first charges; null means at once, on approval.
+  startAt      DateTime?
+  /// PENDING (checkout opened), PAID (mandate approved, not yet used),
+  /// COMPLETED (school created or AutoPay applied to it).
+  status       String           @default("PENDING")
+  /// The approval payment (₹5 and refunded, or the first charge).
+  paymentId    String?          @unique
+  /// Setup: set once the school exists. AUTOPAY: the school it is for.
+  schoolId     String?
+  /// SETUP (a new school's trial) or AUTOPAY (an existing school).
+  purpose      String           @default("SETUP")
   /// Setup orders hold this subdomain for the payer until the school exists.
-  subdomain String?
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  subdomain    String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   @@index([userId])
   @@index([orderId])
@@ -166,6 +183,8 @@ model PlanConfig {
   name            String
   tagline         String
   monthlyPriceInr Int
+  /// null until set: 20% off twelve months.
+  yearlyPriceInr  Int?
   /// null means unlimited.
   maxStudents     Int?
   maxTeachers     Int?
@@ -175,10 +194,28 @@ model PlanConfig {
   /// Benefit lines shown on pricing, setup and billing.
   benefits        String[]
   popular         Boolean          @default(false)
+  /// Shown as "Coming soon"; schools can't choose it.
+  comingSoon      Boolean          @default(false)
   updatedBy       String?
   updatedAt       DateTime         @updatedAt
 
   @@map("plan_configs")
+}
+
+/// A Razorpay plan made for one price, so AutoPay charges what the plan cost
+/// when the school chose it. Razorpay plans can't change, so a new price gets
+/// a new one. Kept per API key: test and live accounts have separate plans.
+model RazorpayPlan {
+  id             String           @id @default(cuid())
+  keyId          String
+  plan           SubscriptionPlan
+  billingCycle   BillingCycle
+  amount         Int
+  razorpayPlanId String
+  createdAt      DateTime         @default(now())
+
+  @@unique([keyId, plan, billingCycle, amount])
+  @@map("razorpay_plans")
 }
 
 model User {
@@ -884,10 +921,14 @@ enum UserRole {
 }
 
 enum SubscriptionPlan {
-  FREE
   BASIC
   PRO
   ENTERPRISE
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
 }
 
 enum AttendanceStatus {

@@ -28,7 +28,13 @@ const FEATURES: Feature[] = [
       "RAZORPAY_KEY_SECRET",
       "NEXT_PUBLIC_RAZORPAY_KEY_ID",
     ],
-    effect: "schools can't pay for a plan or renew",
+    effect: "schools can't set up AutoPay, so new schools can't start",
+  },
+  {
+    name: "AutoPay events (Razorpay webhook)",
+    vars: ["RAZORPAY_WEBHOOK_SECRET"],
+    effect:
+      "AutoPay charges, failures and cancellations aren't recorded, so a school that pays can still be locked out when its trial ends",
   },
   {
     name: "Scheduled jobs",

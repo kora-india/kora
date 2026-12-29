@@ -43,6 +43,11 @@ describe("PlanEditorDialog", () => {
     renderDialog();
     expect(screen.getByLabelText(/plan name/i)).toHaveValue("Basic");
     expect(screen.getByLabelText(/monthly price/i)).toHaveValue(999);
+    expect(screen.getByLabelText(/yearly price/i)).toHaveValue(9590);
+    expect(screen.getByText("20% off twelve months.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: /coming soon/i }),
+    ).not.toBeChecked();
     expect(screen.getByLabelText("Students")).toHaveValue(500);
     expect(screen.getByLabelText("Benefit 1")).toHaveValue(
       "Up to 500 students",
@@ -66,6 +71,9 @@ describe("PlanEditorDialog", () => {
     const price = screen.getByLabelText(/monthly price/i);
     await user.clear(price);
     await user.type(price, "799");
+    const yearly = screen.getByLabelText(/yearly price/i);
+    await user.clear(yearly);
+    await user.type(yearly, "7990");
     await user.click(
       screen.getByRole("checkbox", { name: "Exams & report cards" }),
     );
@@ -80,6 +88,8 @@ describe("PlanEditorDialog", () => {
       expect.objectContaining({
         name: "Starter",
         monthlyPriceInr: 799,
+        yearlyPriceInr: 7990,
+        comingSoon: false,
         maxStudents: null,
         modules: ["TRANSPORT", "EXAMS"],
         features: [...DEFAULT_PLANS.BASIC.features, "Exams & report cards"],
@@ -121,12 +131,17 @@ describe("PlanEditorDialog", () => {
     ]);
   });
 
-  it("keeps the Free plan at ₹0 and off the popular badge", () => {
-    renderDialog(DEFAULT_PLANS.FREE);
-    expect(screen.getByLabelText(/monthly price/i)).toBeDisabled();
-    expect(
-      screen.queryByRole("checkbox", { name: /most popular/i }),
-    ).not.toBeInTheDocument();
+  it("marks a plan coming soon", async () => {
+    const user = userEvent.setup();
+    renderDialog(DEFAULT_PLANS.ENTERPRISE);
+    const comingSoon = screen.getByRole("checkbox", { name: /coming soon/i });
+    expect(comingSoon).toBeChecked();
+    await user.click(comingSoon);
+    await user.click(screen.getByRole("button", { name: /save plan/i }));
+    expect(mocks.updatePlan).toHaveBeenCalledWith(
+      "ENTERPRISE",
+      expect.objectContaining({ comingSoon: false }),
+    );
   });
 
   it("reports a server refusal", async () => {

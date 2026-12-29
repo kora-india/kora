@@ -41,7 +41,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const PLAN_BADGE: Record<string, string> = {
-  FREE: "bg-gray-50 text-gray-600 border-gray-200 dark:bg-gray-900 dark:text-gray-400 dark:border-gray-700",
   BASIC:
     "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
   PRO: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950 dark:text-violet-400 dark:border-violet-800",
@@ -58,7 +57,7 @@ const CreateSchoolFormSchema = z.object({
   email: z.string().email("Valid email required").or(z.literal("")),
   phone: z.string().optional(),
   address: z.string().optional(),
-  plan: z.enum(["FREE", "BASIC", "PRO", "ENTERPRISE"]),
+  plan: z.enum(["BASIC", "PRO", "ENTERPRISE"]),
   adminName: z.string().min(2, "Admin name required"),
   adminEmail: z.string().email("Valid admin email required"),
   seedDefaultClasses: z.boolean(),
@@ -95,7 +94,7 @@ export function SchoolsContent({ schools, planNames }: SchoolsContentProps) {
 
   const form = useForm<CreateSchoolForm>({
     resolver: zodResolver(CreateSchoolFormSchema),
-    defaultValues: { plan: "FREE", seedDefaultClasses: false },
+    defaultValues: { plan: "BASIC", seedDefaultClasses: false },
   });
 
   const filtered = schools.filter((s) => {
@@ -192,7 +191,7 @@ export function SchoolsContent({ schools, planNames }: SchoolsContentProps) {
         <div className="flex items-center gap-2 flex-wrap">
           {/* Plan Filter */}
           <div className="flex items-center bg-muted/50 p-0.5 rounded-lg border text-xs">
-            {["ALL", "FREE", "BASIC", "PRO", "ENTERPRISE"].map((p) => (
+            {["ALL", "BASIC", "PRO", "ENTERPRISE"].map((p) => (
               <button
                 key={p}
                 type="button"
@@ -287,7 +286,7 @@ export function SchoolsContent({ schools, planNames }: SchoolsContentProps) {
                 </td>
                 <td className="h-12 px-4">
                   <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${PLAN_BADGE[s.plan] ?? PLAN_BADGE.FREE}`}
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${PLAN_BADGE[s.plan] ?? PLAN_BADGE.BASIC}`}
                   >
                     {planName(s.plan)}
                   </span>
@@ -318,15 +317,10 @@ export function SchoolsContent({ schools, planNames }: SchoolsContentProps) {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
                       <DropdownMenuLabel>Change Plan</DropdownMenuLabel>
-                      {["FREE", "BASIC", "PRO", "ENTERPRISE"]
+                      {["BASIC", "PRO", "ENTERPRISE"]
                         .filter((p) => p !== s.plan)
                         .map((p) => {
-                          const PLAN_ORDER = [
-                            "FREE",
-                            "BASIC",
-                            "PRO",
-                            "ENTERPRISE",
-                          ];
+                          const PLAN_ORDER = ["BASIC", "PRO", "ENTERPRISE"];
                           const isUpgrade =
                             PLAN_ORDER.indexOf(p) > PLAN_ORDER.indexOf(s.plan);
                           return (
@@ -470,7 +464,7 @@ export function SchoolsContent({ schools, planNames }: SchoolsContentProps) {
               required
             >
               <select {...form.register("plan")} className={selectCls}>
-                {["FREE", "BASIC", "PRO", "ENTERPRISE"].map((p) => (
+                {["BASIC", "PRO", "ENTERPRISE"].map((p) => (
                   <option key={p} value={p}>
                     {planName(p)}
                   </option>

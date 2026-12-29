@@ -34,6 +34,18 @@ type LimitKey = (typeof LIMIT_FIELDS)[number]["key"];
 /** "" while typing becomes NaN, which the form reports as "Enter a number". */
 const toNumber = (value: string) => (value === "" ? NaN : Number(value));
 
+/** How the yearly price compares with twelve monthly charges. */
+function yearlyHint({ monthlyPriceInr, yearlyPriceInr }: PlanInput) {
+  const twelve = monthlyPriceInr * 12;
+  if (!(twelve > 0) || !(yearlyPriceInr > 0)) {
+    return "Charged once a year by AutoPay.";
+  }
+  const percent = Math.round((1 - yearlyPriceInr / twelve) * 100);
+  if (percent > 0) return `${percent}% off twelve months.`;
+  if (percent < 0) return `${-percent}% more than twelve months.`;
+  return "The same as twelve months.";
+}
+
 /**
  * The super admin's editor for one plan (U1). Saving updates the pricing
  * page, setup, billing, the limit checks and the module gates at once.
@@ -64,7 +76,6 @@ export function PlanEditorDialog({
       maxClasses: draft.maxClasses ?? 30,
     }),
   );
-  const isFree = plan.id === "FREE";
 
   const set = <K extends keyof PlanInput>(key: K, value: PlanInput[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
@@ -112,7 +123,7 @@ export function PlanEditorDialog({
     const ok = await confirm({
       title: `Save the ${plan.name} plan?`,
       description:
-        "Every school on this plan gets the new price and limits straight away.",
+        "Limits and modules change for every school on this plan straight away. New prices apply to new AutoPay sign-ups; schools already on AutoPay keep the price they approved.",
       confirmLabel: "Save plan",
       variant: "default",
     });
@@ -157,14 +168,13 @@ export function PlanEditorDialog({
               className={inputCls}
             />
           </FormField>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             label="Monthly price (₹)"
             htmlFor="plan-price"
-            description={
-              isFree
-                ? "The Free plan is always ₹0."
-                : "Charged from each school's next payment."
-            }
+            description="Charged every month by AutoPay."
             error={errors.monthlyPriceInr}
             required
           >
@@ -172,13 +182,32 @@ export function PlanEditorDialog({
               id="plan-price"
               type="number"
               inputMode="numeric"
-              min={isFree ? 0 : 1}
+              min={1}
               step={1}
               value={
                 Number.isNaN(draft.monthlyPriceInr) ? "" : draft.monthlyPriceInr
               }
               onChange={(e) => set("monthlyPriceInr", toNumber(e.target.value))}
-              disabled={isFree}
+              className={inputCls}
+            />
+          </FormField>
+          <FormField
+            label="Yearly price (₹)"
+            htmlFor="plan-yearly-price"
+            description={yearlyHint(draft)}
+            error={errors.yearlyPriceInr}
+            required
+          >
+            <input
+              id="plan-yearly-price"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              value={
+                Number.isNaN(draft.yearlyPriceInr) ? "" : draft.yearlyPriceInr
+              }
+              onChange={(e) => set("yearlyPriceInr", toNumber(e.target.value))}
               className={inputCls}
             />
           </FormField>
@@ -336,7 +365,7 @@ export function PlanEditorDialog({
           )}
         </fieldset>
 
-        {!isFree && (
+        <div className="space-y-3">
           <label className="flex items-start gap-2 text-sm cursor-pointer">
             <input
               type="checkbox"
@@ -351,7 +380,25 @@ export function PlanEditorDialog({
               </span>
             </span>
           </label>
-        )}
+          {errors.popular && (
+            <p className="text-xs text-red-500">{errors.popular}</p>
+          )}
+          <label className="flex items-start gap-2 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draft.comingSoon}
+              onChange={(e) => set("comingSoon", e.target.checked)}
+              className="rounded mt-0.5"
+            />
+            <span>
+              Coming soon
+              <span className="block text-xs text-muted-foreground">
+                Shown with a &ldquo;Coming soon&rdquo; label. New schools
+                can&apos;t choose it; schools already on it keep it.
+              </span>
+            </span>
+          </label>
+        </div>
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between pt-4 border-t">
           <p className="text-xs text-muted-foreground">

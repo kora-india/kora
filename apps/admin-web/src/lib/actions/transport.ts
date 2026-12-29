@@ -35,7 +35,7 @@ async function getTransportSession(level: "view" | "manage" = "view") {
 
     if (
       !hasFeatureAccess(
-        school?.plan || "FREE",
+        school?.plan || "BASIC",
         school?.subscription?.status || "ACTIVE",
         "TRANSPORT",
         await getPlanCatalog(),

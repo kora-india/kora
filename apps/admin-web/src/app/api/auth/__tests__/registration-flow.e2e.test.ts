@@ -96,22 +96,28 @@ describe("Full registration flow (send-otp -> register -> school/create)", () =>
     expect(checkRes.status).toBe(200);
     expect(checkBody.available).toBe(true);
 
-    // 5. Create the school (with a valid stored order and signed payment payload)
-    const orderId = "order_" + runId;
+    // 5. Create the school with an approved AutoPay mandate (a stored
+    // checkout and Checkout's signed approval)
+    const subscriptionId = "sub_" + runId;
     const paymentId = "pay_" + runId;
     const signature = crypto
       .createHmac("sha256", RAZORPAY_SECRET)
-      .update(orderId + "|" + paymentId)
+      .update(paymentId + "|" + subscriptionId)
       .digest("hex");
+    const trialEndsAt = new Date(Date.now() + 90 * 86_400_000);
 
     await prisma.subscriptionOrder.create({
       data: {
-        orderId,
+        orderId: subscriptionId,
         userId,
         plan: "BASIC",
-        amount: 99900,
+        billingCycle: "YEARLY",
+        amount: 959000,
         currency: "INR",
         status: "PENDING",
+        purpose: "SETUP",
+        subdomain,
+        startAt: trialEndsAt,
       },
     });
 
@@ -122,7 +128,8 @@ describe("Full registration flow (send-otp -> register -> school/create)", () =>
         phone: "9999999999",
         email: `owner-${runId}@example.com`,
         plan: "BASIC",
-        razorpay_order_id: orderId,
+        cycle: "YEARLY",
+        razorpay_subscription_id: subscriptionId,
         razorpay_payment_id: paymentId,
         razorpay_signature: signature,
       }),
@@ -131,15 +138,22 @@ describe("Full registration flow (send-otp -> register -> school/create)", () =>
     expect(createRes.status).toBe(200);
     expect(createBody.success).toBe(true);
 
-    // 6. Final state: user is linked to the new school, subscription is active,
-    // and the subdomain is no longer available for anyone else.
+    // 6. Final state: user is linked to the new school, its trial runs until
+    // AutoPay first charges, and the subdomain is no longer available.
     const finalUser = await prisma.user.findUnique({ where: { id: userId } });
     expect(finalUser!.schoolId).toBe(createBody.schoolId);
 
     const subscription = await prisma.subscription.findUnique({
       where: { schoolId: createBody.schoolId },
     });
-    expect(subscription!.status).toBe("ACTIVE");
+    expect(subscription).toMatchObject({
+      plan: "BASIC",
+      billingCycle: "YEARLY",
+      status: "TRIAL",
+      trialEndsAt,
+      razorpaySubscriptionId: subscriptionId,
+      mandateStatus: "authenticated",
+    });
 
     const recheckRes = await checkSubdomain(
       jsonRequest("http://localhost/api/school/check-subdomain", { subdomain }),

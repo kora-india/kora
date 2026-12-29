@@ -13,10 +13,15 @@ import {
 } from "lucide-react";
 import {
   PAID_PLAN_IDS,
-  TRIAL_DURATION_DAYS,
-  TRIAL_PLAN,
+  TRIAL_LABEL,
+  TRIAL_MONTHS,
+  cycleUnit,
   formatPlanPrice,
+  isAvailablePlan,
+  isBillingCycle,
   paidPlansByPrice,
+  trialEndFrom,
+  type BillingCycle,
   type PaidPlanId,
   type PlanCatalog,
 } from "@/lib/plans";
@@ -143,9 +148,9 @@ export const STEPS: SetupStep[] = [
   {
     id: 4,
     label: "Plan",
-    description: "Free trial or paid plan",
-    title: "Review and choose how to start",
-    intro: "Check your details, then start a free trial or pay for a plan.",
+    description: `${TRIAL_MONTHS} months free, then AutoPay`,
+    title: "Choose your plan",
+    intro: `Every plan starts with a ${TRIAL_LABEL}. Pick the one that fits your school.`,
     icon: CreditCard,
     fields: [],
   },
@@ -362,7 +367,11 @@ export async function lookupPincode(pin: string): Promise<PincodePlace | null> {
 
 // --- Plans ---
 
-export type PlanChoice = "TRIAL" | PaidPlanId;
+/** The plan a new school starts its trial on, and how AutoPay will charge. */
+export interface PlanChoice {
+  plan: PaidPlanId;
+  cycle: BillingCycle;
+}
 
 export const fitsPlan = (
   plans: PlanCatalog,
@@ -370,19 +379,47 @@ export const fitsPlan = (
   students?: number,
 ) => !students || students <= plans[plan].limits.maxStudents;
 
-/** The cheapest paid plan with room for this many students, else the biggest. */
+/**
+ * The cheapest plan open to schools with room for this many students, else
+ * the biggest one open. With no count, the most popular open plan.
+ */
 export function recommendedPlan(
   plans: PlanCatalog,
   students?: number,
 ): PaidPlanId {
-  if (!students) return TRIAL_PLAN;
-  const byPrice = paidPlansByPrice(plans);
-  const fits = byPrice.find((p) => fitsPlan(plans, p.id, students));
+  const open = paidPlansByPrice(plans).filter(isAvailablePlan);
+  if (open.length === 0) return "BASIC";
+  if (!students) return (open.find((p) => p.popular) ?? open[0]).id;
+  const fits = open.find((p) => fitsPlan(plans, p.id, students));
   if (fits) return fits.id;
-  return byPrice.reduce((a, b) =>
+  return open.reduce((a, b) =>
     b.limits.maxStudents > a.limits.maxStudents ? b : a,
   ).id;
 }
+
+/**
+ * What setup goes ahead with: the school admin's pick, while that plan is
+ * still open, else the recommended plan, paid monthly.
+ */
+export function effectiveChoice(
+  plans: PlanCatalog,
+  picked: PlanChoice | null,
+  students?: number,
+): PlanChoice {
+  if (picked && isAvailablePlan(plans[picked.plan])) return picked;
+  return {
+    plan: recommendedPlan(plans, students),
+    cycle: picked?.cycle ?? "MONTHLY",
+  };
+}
+
+/** "25 Mar 2027" */
+export const formatDay = (date: Date) =>
+  date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
 /** The footer's primary button label and the note beside it. */
 export function footerCopy({
@@ -391,12 +428,14 @@ export function footerCopy({
   choice,
   hasSavedPayment,
   isSubmitting,
+  now = new Date(),
 }: {
   plans: PlanCatalog;
   step: StepId;
   choice: PlanChoice;
   hasSavedPayment: boolean;
   isSubmitting: boolean;
+  now?: Date;
 }) {
   if (step < LAST_STEP) {
     return {
@@ -407,34 +446,27 @@ export function footerCopy({
   if (hasSavedPayment) {
     return {
       label: isSubmitting ? "Creating your school…" : "Finish setup",
-      note: "Your payment is already recorded.",
+      note: "AutoPay is already set up.",
     };
   }
-  if (choice === "TRIAL") {
-    return {
-      label: isSubmitting
-        ? "Creating your school…"
-        : `Start ${TRIAL_DURATION_DAYS}-day free trial`,
-      note: "No payment needed to start the trial.",
-    };
-  }
+  const plan = plans[choice.plan];
   return {
-    label: isSubmitting
-      ? "Opening payment…"
-      : `Pay ${formatPlanPrice(plans[choice])} & create school`,
-    note: "Paid monthly through Razorpay. Nothing renews automatically.",
+    label: isSubmitting ? "Opening AutoPay…" : `Start ${TRIAL_LABEL}`,
+    note: `Free until ${formatDay(trialEndFrom(now))}, then ${formatPlanPrice(plan, choice.cycle)} a ${cycleUnit(choice.cycle)} by AutoPay. Cancel anytime.`,
   };
 }
 
 // --- Browser storage ---
 
 /**
- * U3: a payment made during setup is kept in this browser until the school
- * exists, so a failed creation is retried with it instead of a new charge.
+ * U3: a mandate approved during setup is kept in this browser until the
+ * school exists, so a failed creation is retried with it instead of asking
+ * for a second one.
  */
 export interface SavedPayment {
   plan: PaidPlanId;
-  razorpay_order_id: string;
+  cycle: BillingCycle;
+  razorpay_subscription_id: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
 }
@@ -484,6 +516,8 @@ export function readSavedPayment(
   const data = readJson(savedPaymentKey(userId), store) as SavedPayment | null;
   return data &&
     (PAID_PLAN_IDS as string[]).includes(data.plan) &&
+    isBillingCycle(data.cycle) &&
+    data.razorpay_subscription_id &&
     data.razorpay_payment_id
     ? data
     : null;

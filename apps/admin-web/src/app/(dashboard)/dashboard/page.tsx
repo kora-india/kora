@@ -158,7 +158,7 @@ async function getDashboardData(schoolId: string) {
 
   return {
     schoolName: school?.name ?? "School",
-    schoolPlan: subEval?.plan ?? school?.plan ?? "FREE",
+    schoolPlan: subEval?.plan ?? school?.plan ?? "BASIC",
     isTrial: subEval?.isTrial ?? false,
     trialDaysRemaining: subEval?.daysRemaining ?? 0,
     stats: {

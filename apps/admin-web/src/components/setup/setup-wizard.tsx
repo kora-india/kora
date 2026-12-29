@@ -10,12 +10,18 @@ import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Loader2, LogOut } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { cn } from "@schoolos/utils";
-import { TRIAL_PLAN, type PaidPlanId, type PlanCatalog } from "@/lib/plans";
+import {
+  TRIAL_MONTHS,
+  cycleUnit,
+  formatPlanPrice,
+  type PlanCatalog,
+} from "@/lib/plans";
 import {
   LAST_STEP,
   STEPS,
   SetupSchema,
   academicSessionOptions,
+  effectiveChoice,
   footerCopy,
   getStep,
   readDraft,
@@ -37,7 +43,7 @@ import { useSubdomainCheck } from "./use-subdomain-check";
 import { ProfileStep } from "./steps/profile-step";
 import { LocationStep } from "./steps/location-step";
 import { AcademicStep } from "./steps/academic-step";
-import { PlanStep } from "./steps/plan-step";
+import { PlanStep, PlanStepAside } from "./steps/plan-step";
 
 export const DRAFT_SAVE_DELAY_MS = 300;
 
@@ -59,7 +65,8 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
 
   const [step, setStep] = useState<StepId>(1);
   const [furthestStep, setFurthestStep] = useState<StepId>(1);
-  const [choice, setChoice] = useState<PlanChoice>("TRIAL");
+  // null until the school admin picks; until then the recommended plan.
+  const [picked, setPicked] = useState<PlanChoice | null>(null);
   const [savedPayment, setSavedPayment] = useState<SavedPayment | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isProvisioning, setIsProvisioning] = useState(false);
@@ -87,7 +94,7 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
     const payment = readSavedPayment(userId);
     if (payment) {
       setSavedPayment(payment);
-      setChoice(payment.plan);
+      setPicked({ plan: payment.plan, cycle: payment.cycle });
     }
   }, [userId, sessionEmail, form]);
 
@@ -181,7 +188,13 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
     if (userId) writeSavedPayment(userId, payment);
   };
 
-  /** Creates the school; `extra` carries the payment or the trial flag. */
+  const choice = effectiveChoice(
+    plans,
+    picked,
+    Number(form.watch("expectedStudents")) || 0,
+  );
+
+  /** Creates the school; `extra` carries the approved AutoPay mandate. */
   const createSchool = async (extra: Record<string, unknown>) => {
     setIsProvisioning(true);
     try {
@@ -219,17 +232,23 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
     }
   };
 
-  const pay = async (plan: PaidPlanId) => {
+  /** Opens Razorpay to approve AutoPay; the trial starts once it's approved. */
+  const startTrial = async ({ plan, cycle }: PlanChoice) => {
     try {
-      const orderRes = await fetch("/api/payment/create-order", {
+      const res = await fetch("/api/payment/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, subdomain: getValues("subdomain") }),
+        body: JSON.stringify({
+          plan,
+          cycle,
+          purpose: "SETUP",
+          subdomain: getValues("subdomain"),
+        }),
       });
-      const orderData = await orderRes.json();
-      if (orderRes.status === 409) markSubdomainTaken();
-      if (!orderRes.ok) {
-        throw new Error(orderData.error || "We couldn't start the payment.");
+      const data = await res.json();
+      if (res.status === 409) markSubdomainTaken();
+      if (!res.ok) {
+        throw new Error(data.error || "We couldn't start AutoPay.");
       }
       const Razorpay = (window as any).Razorpay;
       if (!Razorpay) {
@@ -237,18 +256,18 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
           "The payment window didn't load. Check your connection and try again.",
         );
       }
+      const chosen = plans[plan];
       const checkout = new Razorpay({
         key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
-        amount: orderData.amount,
-        currency: orderData.currency,
+        subscription_id: data.subscriptionId,
         name: "Kora",
-        description: `${plans[plan].name} plan`,
-        order_id: orderData.orderId,
+        description: `${chosen.name} · ${TRIAL_MONTHS} months free, then ${formatPlanPrice(chosen, cycle)}/${cycleUnit(cycle)}`,
         handler: async (response: any) => {
           const payment: SavedPayment = {
             plan,
+            cycle,
+            razorpay_subscription_id: response.razorpay_subscription_id,
             razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_order_id: response.razorpay_order_id,
             razorpay_signature: response.razorpay_signature,
           };
           // Kept before anything can fail, so a retry reuses it.
@@ -285,11 +304,9 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
       return;
     }
     setIsSubmitting(true);
-    // U3: already paid; finish with that payment rather than a new checkout.
+    // U3: AutoPay already approved; finish with it rather than a new checkout.
     if (savedPayment) await createSchool({ ...savedPayment });
-    else if (choice === "TRIAL") {
-      await createSchool({ plan: TRIAL_PLAN, trial: true });
-    } else await pay(choice);
+    else await startTrial(choice);
   };
 
   const retryStarterData = async () => {
@@ -409,18 +426,29 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
             <main className="flex-1 px-4 py-8 sm:px-8 lg:py-12">
               <div
                 key={step}
-                className="mx-auto max-w-4xl animate-slide-up motion-reduce:animate-none"
+                className={cn(
+                  "mx-auto animate-slide-up motion-reduce:animate-none",
+                  step === LAST_STEP ? "max-w-6xl" : "max-w-4xl",
+                )}
               >
-                <h1
-                  ref={headingRef}
-                  tabIndex={-1}
-                  className="scroll-mt-20 text-2xl font-bold tracking-tight focus:outline-none"
-                >
-                  {current.title}
-                </h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {current.intro}
-                </p>
+                <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+                  <div>
+                    <h1
+                      ref={headingRef}
+                      tabIndex={-1}
+                      className={cn(
+                        "scroll-mt-20 font-bold tracking-tight focus:outline-none",
+                        step === LAST_STEP ? "text-3xl" : "text-2xl",
+                      )}
+                    >
+                      {current.title}
+                    </h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {current.intro}
+                    </p>
+                  </div>
+                  {step === LAST_STEP && <PlanStepAside />}
+                </div>
                 <div className="mt-8 space-y-6">
                   {step === 1 && (
                     <ProfileStep subdomainStatus={subdomainStatus} />
@@ -431,7 +459,7 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
                     <PlanStep
                       plans={plans}
                       choice={choice}
-                      onChoiceChange={setChoice}
+                      onChoiceChange={setPicked}
                       savedPayment={savedPayment}
                       onEdit={goTo}
                     />
@@ -441,7 +469,12 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
             </main>
 
             <footer className="sticky bottom-0 z-20 border-t bg-card/95 px-4 backdrop-blur-sm sm:px-8">
-              <div className="mx-auto flex max-w-4xl items-center gap-3 py-3">
+              <div
+                className={cn(
+                  "mx-auto flex items-center gap-3 py-3",
+                  step === LAST_STEP ? "max-w-6xl" : "max-w-4xl",
+                )}
+              >
                 {step > 1 && (
                   <button
                     type="button"
@@ -475,6 +508,9 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                     )}
                     {footer.label}
+                    {!isSubmitting && (
+                      <ArrowRight className="h-4 w-4" aria-hidden />
+                    )}
                   </button>
                 )}
               </div>

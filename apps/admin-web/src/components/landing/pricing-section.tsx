@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { cn } from "@schoolos/utils";
 import {
-  TRIAL_DURATION_DAYS,
+  TRIAL_LABEL,
+  bestYearlySaving,
   formatPlanPrice,
+  isAvailablePlan,
   paidPlansByPrice,
   type PlanCatalog,
 } from "@/lib/plans";
@@ -11,6 +13,7 @@ import {
 // Names, prices and features come from the live plan catalogue (U1), so this
 // page shows what setup charges and what the app enforces.
 export function PricingSection({ plans }: Readonly<{ plans: PlanCatalog }>) {
+  const saving = bestYearlySaving(plans);
   return (
     <section
       id="pricing"
@@ -27,37 +30,48 @@ export function PricingSection({ plans }: Readonly<{ plans: PlanCatalog }>) {
             <span className="text-violet-600">no surprises</span>
           </h2>
           <p className="mt-4 text-lg text-slate-600">
-            Pay monthly, nothing renews on its own. Every plan starts with a{" "}
-            {TRIAL_DURATION_DAYS}-day free trial.
+            {`Every plan starts with a ${TRIAL_LABEL}. Then pay monthly or yearly by AutoPay${saving > 0 ? `, and save up to ${saving}% yearly` : ""}. Cancel anytime.`}
           </p>
         </div>
 
         <div className="mt-14 grid gap-6 lg:grid-cols-3">
           {paidPlansByPrice(plans).map((plan) => {
+            const open = isAvailablePlan(plan);
+            const popular = plan.popular && open;
             return (
               <div
                 key={plan.id}
                 className={cn(
                   "relative flex flex-col rounded-2xl bg-white p-7",
-                  plan.popular
+                  popular
                     ? "ring-2 ring-violet-600 shadow-[0_24px_48px_-24px_rgba(76,29,149,0.45)]"
                     : "ring-1 ring-slate-200",
                 )}
               >
-                {plan.popular && (
+                {popular && (
                   <span className="absolute -top-3 left-7 rounded-full bg-violet-600 px-3 py-1 text-xs font-semibold text-white">
                     Most popular
                   </span>
                 )}
-                <h3 className="text-xl font-bold text-slate-900">
-                  {plan.name}
-                </h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xl font-bold text-slate-900">
+                    {plan.name}
+                  </h3>
+                  {!open && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                      Coming soon
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1 text-sm text-slate-600">{plan.tagline}</p>
                 <p className="mt-6 flex items-baseline gap-1.5">
                   <span className="text-4xl font-extrabold tracking-tight text-slate-950">
                     {formatPlanPrice(plan)}
                   </span>
                   <span className="text-sm text-slate-500">/ month</span>
+                </p>
+                <p className="mt-1 text-sm text-slate-500">
+                  or {formatPlanPrice(plan, "YEARLY")} a year
                 </p>
                 <ul className="mt-6 flex-1 space-y-3 text-sm text-slate-700">
                   {plan.features.map((feature) => (
@@ -71,24 +85,31 @@ export function PricingSection({ plans }: Readonly<{ plans: PlanCatalog }>) {
                     </li>
                   ))}
                 </ul>
-                <Link
-                  href="/register"
-                  className={cn(
-                    "mt-8 flex h-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors",
-                    plan.popular
-                      ? "bg-violet-600 text-white hover:bg-violet-700"
-                      : "bg-violet-50 text-violet-700 hover:bg-violet-100",
-                  )}
-                >
-                  Start free trial
-                </Link>
+                {open ? (
+                  <Link
+                    href="/register"
+                    className={cn(
+                      "mt-8 flex h-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors",
+                      popular
+                        ? "bg-violet-600 text-white hover:bg-violet-700"
+                        : "bg-violet-50 text-violet-700 hover:bg-violet-100",
+                    )}
+                  >
+                    Start free trial
+                  </Link>
+                ) : (
+                  <p className="mt-8 flex h-11 items-center justify-center rounded-xl border border-dashed border-slate-300 text-sm font-semibold text-slate-500">
+                    Coming soon
+                  </p>
+                )}
               </div>
             );
           })}
         </div>
 
         <p className="mt-8 text-center text-sm text-slate-500">
-          Prices in Indian rupees. Payments go through Razorpay.
+          Prices in Indian rupees. AutoPay runs through Razorpay, by UPI, card
+          or net banking.
         </p>
       </div>
     </section>

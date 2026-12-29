@@ -20,10 +20,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  TRIAL_DURATION_DAYS,
-  TRIAL_PLAN,
-  formatLimit,
+  TRIAL_MONTHS,
+  bestYearlySaving,
   formatPlanPrice,
+  isAvailablePlan,
   paidPlansByPrice,
   type PlanCatalog,
 } from "@/lib/plans";
@@ -62,12 +62,15 @@ export const BUSINESS = {
   email: "korahubindia@gmail.com",
 };
 
-/** The trial, described with the live plan catalogue (`getPlanCatalog()`). */
-export const trialOffer = (plans: PlanCatalog) => ({
-  days: TRIAL_DURATION_DAYS,
-  planName: plans[TRIAL_PLAN].name,
-  students: formatLimit(plans[TRIAL_PLAN].limits.maxStudents),
-});
+/** The plans a school can start a trial on, by name ("Basic or Pro"). */
+export const trialPlanNames = (plans: PlanCatalog) => {
+  const names = paidPlansByPrice(plans)
+    .filter(isAvailablePlan)
+    .map((p) => p.name);
+  return names.length > 1
+    ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`
+    : (names[0] ?? "");
+};
 
 export const MODULES: { label: string; icon: LucideIcon }[] = [
   { label: "Students & staff", icon: Users },
@@ -127,13 +130,16 @@ export const facts = (
   icon: LucideIcon;
 }[] => [
   {
-    value: `${TRIAL_DURATION_DAYS} days`,
-    label: `Free trial with every ${plans[TRIAL_PLAN].name} feature`,
+    value: `${TRIAL_MONTHS} months`,
+    label: `Free trial on ${trialPlanNames(plans)}`,
     icon: Sparkles,
   },
   {
     value: `${formatPlanPrice(paidPlansByPrice(plans)[0])}/mo`,
-    label: "Starting price, paid monthly with no auto-renewal",
+    label:
+      bestYearlySaving(plans) > 0
+        ? `Starting price, or pay yearly and save up to ${bestYearlySaving(plans)}%`
+        : "Starting price, paid monthly or yearly",
     icon: Wallet,
   },
   {
@@ -197,6 +203,6 @@ export const faqs = (plans: PlanCatalog) => [
   },
   {
     q: "How does the free trial work?",
-    a: `You get ${TRIAL_DURATION_DAYS} days of every ${plans[TRIAL_PLAN].name} feature, for up to ${formatLimit(plans[TRIAL_PLAN].limits.maxStudents)} students, with no payment to start. When the trial ends, choose a plan to keep going. Your data stays exactly as you left it.`,
+    a: `Choose ${trialPlanNames(plans)} and use it free for ${TRIAL_MONTHS} months. To start, you set up AutoPay once with UPI, a card or net banking; Razorpay checks it with ₹5, which is refunded. Nothing is charged until the trial ends, then the plan renews monthly or yearly, as you chose. Turn AutoPay off anytime before that and you won't be charged.`,
   },
 ];

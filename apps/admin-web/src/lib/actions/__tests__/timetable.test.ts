@@ -263,7 +263,7 @@ describe("Timetable Generator & Conflict Resolution Engine", () => {
   it("blocks timetable changes for a school whose plan doesn't include them", async () => {
     await prisma.school.update({
       where: { id: schoolId },
-      data: { plan: "FREE" },
+      data: { plan: "BASIC" },
     });
     try {
       await expect(getTimetablePeriods()).rejects.toThrow(/not included/i);

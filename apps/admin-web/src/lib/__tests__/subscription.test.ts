@@ -3,7 +3,7 @@ import {
   evaluateSubscriptionValidity,
   hasFeatureAccess,
   GRACE_PERIOD_DAYS,
-  TRIAL_DURATION_DAYS,
+  TRIAL_MONTHS,
 } from "../subscription";
 import { SubscriptionPlan, SubscriptionStatus } from "@schoolos/db";
 import { DEFAULT_PLANS, type PlanCatalog } from "@/lib/plans";
@@ -11,7 +11,7 @@ import { DEFAULT_PLANS, type PlanCatalog } from "@/lib/plans";
 describe("Subscription Validity & Trial Engine", () => {
   const baseDate = new Date("2026-09-01T12:00:00Z");
 
-  it("should evaluate an active 14-day trial with remaining days", () => {
+  it("should evaluate an active trial with remaining days", () => {
     const trialEndsAt = new Date("2026-09-11T12:00:00Z"); // 10 days later
     const result = evaluateSubscriptionValidity(
       {
@@ -45,6 +45,59 @@ describe("Subscription Validity & Trial Engine", () => {
     expect(result.isExpired).toBe(true);
     expect(result.daysRemaining).toBe(0);
     expect(result.status).toBe(SubscriptionStatus.EXPIRED);
+  });
+
+  it("keeps a school working while AutoPay collects the first charge", () => {
+    // Trial ended 2 days ago; the mandate is approved and charging.
+    const trialEndsAt = new Date("2026-08-30T12:00:00Z");
+    for (const mandateStatus of ["authenticated", "active", "pending"]) {
+      const result = evaluateSubscriptionValidity(
+        {
+          plan: SubscriptionPlan.PRO,
+          status: SubscriptionStatus.TRIAL,
+          trialEndsAt,
+          mandateStatus,
+        },
+        baseDate,
+      );
+      expect(result.status).toBe(SubscriptionStatus.PAST_DUE);
+      expect(result.isActive).toBe(true);
+      expect(result.isExpired).toBe(false);
+      expect(result.daysRemaining).toBe(GRACE_PERIOD_DAYS - 2);
+    }
+  });
+
+  it("ends the trial when AutoPay is off, or the grace period is over", () => {
+    const off = evaluateSubscriptionValidity(
+      {
+        plan: SubscriptionPlan.PRO,
+        status: SubscriptionStatus.TRIAL,
+        trialEndsAt: new Date("2026-08-31T12:00:00Z"),
+        mandateStatus: "cancelled",
+      },
+      baseDate,
+    );
+    expect(off.isExpired).toBe(true);
+
+    const late = evaluateSubscriptionValidity(
+      {
+        plan: SubscriptionPlan.PRO,
+        status: SubscriptionStatus.TRIAL,
+        trialEndsAt: new Date("2026-08-20T12:00:00Z"),
+        mandateStatus: "pending",
+      },
+      baseDate,
+    );
+    expect(late.isExpired).toBe(true);
+  });
+
+  it("counts a whole trial when no end date was saved", () => {
+    const result = evaluateSubscriptionValidity(
+      { plan: SubscriptionPlan.BASIC, status: SubscriptionStatus.TRIAL },
+      baseDate,
+    );
+    expect(result.isTrial).toBe(true);
+    expect(result.daysRemaining).toBe(TRIAL_MONTHS * 30);
   });
 
   it("should evaluate an active paid subscription within billing cycle", () => {
@@ -118,74 +171,22 @@ describe("Subscription Validity & Trial Engine", () => {
 });
 
 describe("Feature Gating Matrix", () => {
-  it("should grant full access to all features during TRIAL", () => {
+  it("opens only the chosen plan's modules during a TRIAL", () => {
+    const trial = SubscriptionStatus.TRIAL;
     expect(
       hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.TRIAL,
-        "EXAMS",
-        DEFAULT_PLANS,
-      ),
-    ).toBe(true);
-    expect(
-      hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.TRIAL,
-        "TIMETABLE",
-        DEFAULT_PLANS,
-      ),
-    ).toBe(true);
-    expect(
-      hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.TRIAL,
-        "ANALYTICS",
-        DEFAULT_PLANS,
-      ),
-    ).toBe(true);
-    expect(
-      hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.TRIAL,
+        SubscriptionPlan.BASIC,
+        trial,
         "TRANSPORT",
         DEFAULT_PLANS,
       ),
     ).toBe(true);
-  });
-
-  it("should restrict premium features on FREE tier", () => {
     expect(
-      hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.ACTIVE,
-        "EXAMS",
-        DEFAULT_PLANS,
-      ),
+      hasFeatureAccess(SubscriptionPlan.BASIC, trial, "EXAMS", DEFAULT_PLANS),
     ).toBe(false);
     expect(
-      hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.ACTIVE,
-        "TIMETABLE",
-        DEFAULT_PLANS,
-      ),
-    ).toBe(false);
-    expect(
-      hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.ACTIVE,
-        "ANALYTICS",
-        DEFAULT_PLANS,
-      ),
-    ).toBe(false);
-    expect(
-      hasFeatureAccess(
-        SubscriptionPlan.FREE,
-        SubscriptionStatus.ACTIVE,
-        "TRANSPORT",
-        DEFAULT_PLANS,
-      ),
-    ).toBe(false);
+      hasFeatureAccess(SubscriptionPlan.PRO, trial, "ANALYTICS", DEFAULT_PLANS),
+    ).toBe(true);
   });
 
   it("should allow TRANSPORT on BASIC tier, but restrict EXAMS, TIMETABLE, and ANALYTICS", () => {
@@ -273,12 +274,20 @@ describe("Feature Gating Matrix", () => {
     expect(
       hasFeatureAccess(SubscriptionPlan.PRO, active, "ANALYTICS", edited),
     ).toBe(false);
-    // A trial still opens everything.
+    // A trial opens only its own plan's modules.
     expect(
       hasFeatureAccess(
         SubscriptionPlan.PRO,
         SubscriptionStatus.TRIAL,
         "ANALYTICS",
+        edited,
+      ),
+    ).toBe(false);
+    expect(
+      hasFeatureAccess(
+        SubscriptionPlan.BASIC,
+        SubscriptionStatus.TRIAL,
+        "EXAMS",
         edited,
       ),
     ).toBe(true);

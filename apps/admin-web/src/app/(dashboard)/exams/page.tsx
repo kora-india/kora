@@ -33,7 +33,7 @@ export default async function ExamsPage() {
   const { hasFeatureAccess } = await import("@/lib/subscription");
   const plans = await getPlanCatalog();
   const canAccess = hasFeatureAccess(
-    school?.plan || "FREE",
+    school?.plan || "BASIC",
     school?.subscription?.status || "ACTIVE",
     "EXAMS",
     plans,

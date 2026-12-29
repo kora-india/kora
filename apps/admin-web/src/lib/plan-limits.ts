@@ -47,8 +47,8 @@ const NO_SCHOOL: LimitCheck = {
   allowed: false,
   current: 0,
   max: 0,
-  plan: "FREE",
-  planName: "Free",
+  plan: "BASIC",
+  planName: "No plan",
 };
 
 export async function checkStudentLimit(schoolId: string): Promise<LimitCheck> {

@@ -1,5 +1,6 @@
 import { prisma, SubscriptionPlan, SubscriptionStatus } from "@schoolos/db";
-import { TRIAL_DURATION_DAYS, type FeatureKey } from "@/lib/plans";
+import { TRIAL_MONTHS, type FeatureKey } from "@/lib/plans";
+import { hasLiveMandate } from "@/lib/mandate";
 
 export type { FeatureKey };
 
@@ -15,7 +16,9 @@ export interface SubscriptionEvaluation {
 }
 
 export const GRACE_PERIOD_DAYS = 7;
-export { TRIAL_DURATION_DAYS };
+export { TRIAL_MONTHS };
+
+const DAY_MS = 1000 * 60 * 60 * 24;
 
 /**
  * Evaluates the runtime validity, remaining days, and status transitions of a subscription.
@@ -27,11 +30,13 @@ export function evaluateSubscriptionValidity(
     trialEndsAt?: Date | string | null;
     currentPeriodStart?: Date | string | null;
     currentPeriodEnd?: Date | string | null;
+    /** Razorpay's status for the school's AutoPay subscription. */
+    mandateStatus?: string | null;
   } | null,
   now: Date = new Date(),
 ): SubscriptionEvaluation {
   const plan =
-    (subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
+    (subscription?.plan as SubscriptionPlan) || SubscriptionPlan.BASIC;
   const rawStatus =
     (subscription?.status as SubscriptionStatus) || SubscriptionStatus.ACTIVE;
 
@@ -71,7 +76,7 @@ export function evaluateSubscriptionValidity(
       : null;
 
     if (!trialEnd) {
-      // Fallback: 14 days active trial if not set
+      // No end saved: count a whole trial (about 30 days a month).
       return {
         status: SubscriptionStatus.TRIAL,
         plan,
@@ -79,14 +84,33 @@ export function evaluateSubscriptionValidity(
         isActive: true,
         isPastDue: false,
         isExpired: false,
-        daysRemaining: TRIAL_DURATION_DAYS,
+        daysRemaining: TRIAL_MONTHS * 30,
       };
     }
 
     const diffMs = trialEnd.getTime() - now.getTime();
-    const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    const daysLeft = Math.ceil(diffMs / DAY_MS);
 
     if (daysLeft <= 0) {
+      // AutoPay charges when the trial ends; while that payment comes
+      // through (or Razorpay retries it), the school keeps working.
+      const graceDaysRemaining = GRACE_PERIOD_DAYS + daysLeft;
+      if (
+        hasLiveMandate(subscription?.mandateStatus) &&
+        graceDaysRemaining > 0
+      ) {
+        return {
+          status: SubscriptionStatus.PAST_DUE,
+          plan,
+          isTrial: false,
+          isActive: true,
+          isPastDue: true,
+          isExpired: false,
+          daysRemaining: graceDaysRemaining,
+          message:
+            "Your trial has ended. AutoPay is collecting the first payment.",
+        };
+      }
       return {
         status: SubscriptionStatus.EXPIRED,
         plan,
@@ -95,7 +119,7 @@ export function evaluateSubscriptionValidity(
         isPastDue: false,
         isExpired: true,
         daysRemaining: 0,
-        message: "Your 14-day free trial has expired.",
+        message: "Your free trial has ended.",
       };
     }
 
@@ -131,7 +155,7 @@ export function evaluateSubscriptionValidity(
     };
   }
 
-  // If no period end is specified, assume active (e.g. Free plan without end date)
+  // No period end: a school the super admin set up without billing.
   if (!periodEnd) {
     return {
       status: SubscriptionStatus.ACTIVE,
@@ -145,7 +169,7 @@ export function evaluateSubscriptionValidity(
   }
 
   const diffMs = periodEnd.getTime() - now.getTime();
-  const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const daysLeft = Math.ceil(diffMs / DAY_MS);
 
   // Current period is active
   if (daysLeft >= 0) {
@@ -212,6 +236,7 @@ export async function getSchoolSubscriptionStatus(
           trialEndsAt: true,
           currentPeriodStart: true,
           currentPeriodEnd: true,
+          mandateStatus: true,
         },
       },
     },
@@ -220,7 +245,7 @@ export async function getSchoolSubscriptionStatus(
   if (!school) {
     return {
       status: SubscriptionStatus.EXPIRED,
-      plan: SubscriptionPlan.FREE,
+      plan: SubscriptionPlan.BASIC,
       isTrial: false,
       isActive: false,
       isPastDue: false,

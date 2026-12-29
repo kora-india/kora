@@ -6,34 +6,36 @@ This document defines the official product specifications, tier restrictions, en
 
 ## 1. Overview & Business Model
 
-SchoolOS operates as a B2B SaaS subscription platform designed for educational institutions across India and emerging markets. It employs a **Freemium & Tiered Subscription Model** tailored to institution size:
+SchoolOS operates as a B2B SaaS subscription platform designed for educational institutions across India and emerging markets. It employs a **Tiered Subscription Model** tailored to institution size. There is no free plan.
 
-- **Self-Serve Trials & Freemium**: Frictionless onboarding for micro-schools and coaching centers.
-- **Predictable Tiered Pricing**: Fixed monthly/annual SaaS pricing indexed by student body capacity, teaching staff seats, and advanced operational modules.
+- **3-Month Free Trial**: Every new school starts a 3-month free trial of Basic or Pro. Starting it sets up a Razorpay AutoPay mandate (UPI first; card or net banking above UPI's ₹15,000 limit), which first charges when the trial ends.
+- **Predictable Tiered Pricing**: Monthly and yearly prices for each plan, set by the super admin in `/subscriptions` (yearly defaults to 20% off twelve months).
 - **Enterprise Customization**: White-label subdomains, dedicated database isolation, and custom multi-branch rollouts.
 
 ---
 
 ## 2. Subscription Tiers & Feature Matrix
 
-| Feature / Limit                 | Free Tier (`FREE`)        | Basic Plan (`BASIC`)             | Pro Plan (`PRO`)                  | Enterprise (`ENTERPRISE`)         |
-| :------------------------------ | :------------------------ | :------------------------------- | :-------------------------------- | :-------------------------------- |
-| **Target Audience**             | Coaching centers & trials | Primary & Middle schools         | Established K-12 schools          | School networks & chains          |
-| **Pricing (Monthly)**           | **₹0** / month            | **₹999** / month                 | **₹2,499** / month                | **₹4,999** / month                |
-| **Pricing (Annual)**            | **₹0** / year             | **₹9,990** / year _(2 mos free)_ | **₹24,990** / year _(2 mos free)_ | **₹49,990** / year _(2 mos free)_ |
-| **Active Students**             | Max **50** students       | Max **200** students             | Max **1,000** students            | **Unlimited**                     |
-| **Teaching Staff**              | Max **5** teachers        | Max **20** teachers              | Max **100** teachers              | **Unlimited**                     |
-| **Active Classes**              | Max **5** classes         | Max **20** classes               | Max **60** classes                | **Unlimited**                     |
-| **Daily Attendance**            | ✅ Included               | ✅ Included                      | ✅ Included                       | ✅ Included                       |
-| **Assignments & Notices**       | ✅ Included               | ✅ Included                      | ✅ Included                       | ✅ Included                       |
-| **Fee Management**              | Basic Receipts            | Class Fee Structures             | Automated Invoicing & Dues        | Multi-session Ledger              |
-| **Examinations & Report Cards** | ❌ None                   | ❌ None                          | ✅ CBSE 9-Point & Percentage      | ✅ Custom Grading Schemes         |
-| **Timetable Generator**         | ❌ None                   | ❌ None                          | ✅ Auto Constraint Solver         | ✅ Multi-Branch Matrix            |
-| **Transport & Fleet**           | ❌ None                   | ❌ None                          | ✅ Routes, Stops, Invoicing       | ✅ Custom GPS & Manifests         |
-| **Advanced Analytics**          | ❌ Disabled               | ❌ Disabled                      | ✅ Cohorts & Cash Flows           | ✅ Multi-Branch Benchmarks        |
-| **Online Payment Gateway**      | ❌ None                   | ❌ None                          | ✅ Razorpay / UPI Integration     | ✅ Dedicated Merchant ID          |
-| **Custom Branding**             | ❌ SchoolOS Badge         | ❌ SchoolOS Badge                | ❌ Standard Subdomain             | ✅ Custom Domain & Logo           |
-| **Support SLA**                 | Community                 | Email (24-hour SLA)              | Priority Chat & Phone             | Dedicated Account Mgr (99.9%)     |
+| Feature / Limit                 | Basic Plan (`BASIC`)          | Pro Plan (`PRO`)               | Enterprise (`ENTERPRISE`)              |
+| :------------------------------ | :---------------------------- | :----------------------------- | :------------------------------------- |
+| **Target Audience**             | Primary & Middle schools      | Established K-12 schools       | School networks & chains (coming soon) |
+| **Pricing (Monthly)**           | **₹999** / month              | **₹1,999** / month             | **₹4,999** / month                     |
+| **Pricing (Annual)**            | **₹9,590** / year _(20% off)_ | **₹19,190** / year _(20% off)_ | **₹47,990** / year _(20% off)_         |
+| **Active Students**             | Max **500** students          | Max **2,000** students         | **Unlimited**                          |
+| **Teaching Staff**              | Max **20** teachers           | Max **100** teachers           | **Unlimited**                          |
+| **Active Classes**              | Max **20** classes            | Max **60** classes             | **Unlimited**                          |
+| **Daily Attendance**            | ✅ Included                   | ✅ Included                    | ✅ Included                            |
+| **Assignments & Notices**       | ✅ Included                   | ✅ Included                    | ✅ Included                            |
+| **Fee Management**              | Class Fee Structures          | Automated Invoicing & Dues     | Multi-session Ledger                   |
+| **Examinations & Report Cards** | ❌ None                       | ✅ CBSE 9-Point & Percentage   | ✅ Custom Grading Schemes              |
+| **Timetable Generator**         | ❌ None                       | ✅ Auto Constraint Solver      | ✅ Multi-Branch Matrix                 |
+| **Transport & Fleet**           | ❌ None                       | ✅ Routes, Stops, Invoicing    | ✅ Custom GPS & Manifests              |
+| **Advanced Analytics**          | ❌ Disabled                   | ✅ Cohorts & Cash Flows        | ✅ Multi-Branch Benchmarks             |
+| **Online Payment Gateway**      | ❌ None                       | ✅ Razorpay / UPI Integration  | ✅ Dedicated Merchant ID               |
+| **Custom Branding**             | ❌ SchoolOS Badge             | ❌ Standard Subdomain          | ✅ Custom Domain & Logo                |
+| **Support SLA**                 | Email (24-hour SLA)           | Priority Chat & Phone          | Dedicated Account Mgr (99.9%)          |
+
+Prices shown are the defaults; the super admin can change every price, limit and module in `/subscriptions`. Enterprise is marked **coming soon**: it is listed but can't be chosen until the super admin opens it. A new price applies to new AutoPay sign-ups; existing mandates keep the price they were approved at.
 
 ---
 
@@ -47,7 +49,7 @@ The limits are modeled via the `PlanLimit` entity in `schema.prisma` with fallba
 model Subscription {
   id                 String             @id @default(cuid())
   schoolId           String             @unique
-  plan               SubscriptionPlan   @default(FREE)
+  plan               SubscriptionPlan   @default(BASIC)
   status             SubscriptionStatus @default(TRIAL)
   trialEndsAt        DateTime?
   currentPeriodStart DateTime?
@@ -91,7 +93,7 @@ export async function checkStudentLimit(
       _count: { select: { students: { where: { isActive: true } } } },
     },
   });
-  if (!school) return { allowed: false, current: 0, max: 0, plan: "FREE" };
+  if (!school) return { allowed: false, current: 0, max: 0, plan: "BASIC" };
 
   const limits = await getPlanLimits(school.plan);
   const current = school._count.students;
@@ -107,7 +109,7 @@ export async function checkStudentLimit(
 - **Active-Only Count**: Inactive/archived students or past teachers do not count against the school's licensed quota.
 - **Fail-Safe Fallbacks**: If the `PlanLimit` database row is temporarily unavailable, static fallback constants ensure uninterrupted service while continuing to protect platform resources.
 - **User-Facing Feedback**: When an administrator attempts to exceed a quota, the API responds with a descriptive message prompting an upgrade:
-  > _"You've reached the FREE plan limit of 50 students. Upgrade your plan to add more."_
+  > _"You've reached the Basic plan limit of 500 students. Upgrade your plan to add more."_
 
 ---
 
@@ -119,9 +121,10 @@ Each school's subscription progresses through the following finite lifecycle sta
 
 ```mermaid
 stateDiagram-v2
-    [*] --> TRIAL: School Onboarded (14 Days)
-    TRIAL --> ACTIVE: Upgrade / Payment Success
-    TRIAL --> EXPIRED: Trial Ends Without Payment
+    [*] --> TRIAL: School Onboarded with AutoPay (3 Months)
+    TRIAL --> ACTIVE: AutoPay's First Charge
+    TRIAL --> PAST_DUE: First Charge Pending (7-Day Grace)
+    TRIAL --> EXPIRED: Trial Ends With AutoPay Turned Off
 
     ACTIVE --> ACTIVE: Monthly/Annual Renewal
     ACTIVE --> PAST_DUE: Payment Gateway Failure
@@ -136,8 +139,8 @@ stateDiagram-v2
 ### 4.2 Status Definitions & System Behavior
 
 | Subscription Status | Definition                                                                                 | Access Level                                                         | Administrative Action Required                     |
-| :------------------ | :----------------------------------------------------------------------------------------- | :------------------------------------------------------------------- | :------------------------------------------------- |
-| **`TRIAL`**         | Initial 14-day onboarding window.                                                          | **Full Pro Suite** enabled.                                          | Upgrade before `trialEndsAt`.                      |
+| :------------------ | :----------------------------------------------------------------------------------------- | :------------------------------------------------------------------- | -------------------------------------------------- |
+| **`TRIAL`**         | 3-month free trial of the plan chosen at sign-up, with an approved AutoPay mandate.        | That plan's entitlements.                                            | None; AutoPay charges at `trialEndsAt`.            |
 | **`ACTIVE`**        | Paid subscription within valid billing cycle (`currentPeriodStart` to `currentPeriodEnd`). | Standard tier entitlements based on `plan`.                          | Automated monthly/annual invoice generation.       |
 | **`PAST_DUE`**      | Recurring billing card failed or payment is pending.                                       | **Full access** during 7-day grace period; warning banner displayed. | Update billing details or complete payment.        |
 | **`EXPIRED`**       | Trial ended or grace period expired without payment.                                       | **Restricted / Read-Only** or redirected to `/suspended`.            | Choose plan to restore full administrative access. |
@@ -152,36 +155,33 @@ stateDiagram-v2
 
 ---
 
-## 5. Free Trial Functionality
+## 5. Free Trial & AutoPay
 
 ### 5.1 Trial Initialization
 
-When a new school registers:
+When a new school registers (setup's last step, "Choose your plan"):
 
-1. A `School` record is created with default plan set to `PRO` (or `FREE` in manual mode).
-2. A `Subscription` record is automatically inserted with:
-   - `status`: `"TRIAL"`
-   - `trialEndsAt`: `now() + 14 days`
-   - `currentPeriodStart`: `now()`
-   - `currentPeriodEnd`: `now() + 14 days`
-3. No credit card or upfront financial commitment is required to start the trial.
+1. The admin picks Basic or Pro and monthly or yearly billing. Enterprise shows as coming soon.
+2. "Start 3-month free trial" creates a Razorpay subscription (`POST /api/payment/subscribe`, purpose `SETUP`) whose `start_at` is three calendar months away, and opens Checkout to approve the mandate. Razorpay takes a ₹5 check and refunds it.
+3. On approval, `POST /api/school/create` verifies Checkout's signature and inserts:
+   - `School.plan`: the chosen plan
+   - `Subscription.status`: `"TRIAL"`, with `trialEndsAt` and `currentPeriodEnd` set to the mandate's `start_at`
+   - `billingCycle`, `razorpaySubscriptionId` and `mandateStatus = "authenticated"`
 
-### 5.2 In-App Trial Indicators
+### 5.2 Charges and Webhooks
 
-- **Days Remaining Banner**: A prominent countdown badge in the top navigation bar displays:
-  - _Days 1–10_: _"Trial Active: X days remaining."_ (Neutral/Violet)
-  - _Days 11–14_: _"Trial Expiring Soon: X days remaining — Upgrade Now."_ (Amber)
-  - _Day 14+_: _"Trial Expired — Select a Plan to continue."_ (Red)
+Razorpay posts subscription events to `/api/payment/webhook`, signed with `RAZORPAY_WEBHOOK_SECRET`:
 
-### 5.3 Post-Trial Policy Options
+- `subscription.charged` moves the school to `ACTIVE` and sets the paid period from Razorpay's `current_start`/`current_end`. Events can repeat or arrive out of order; a charge only ever moves the period forward.
+- `subscription.pending` and `halted` record a failing mandate. The school keeps working for the 7-day grace period (`PAST_DUE`), then expires.
+- `subscription.cancelled`, `completed` and `expired` record that AutoPay stopped; the school keeps any trial or paid time it has left.
 
-When a 14-day trial concludes without entering payment details, the system supports two configurable operational policies:
+From Billing, an admin can switch plan or cycle (a new mandate that starts when current time runs out; the old one is cancelled), or turn AutoPay off (`POST /api/payment/cancel`).
 
-1. **Graceful Downgrade to Free Tier (Default)**:
-   - Plan is updated to `FREE`.
-   - If current active student count exceeds 50, existing records remain accessible in **read-only mode**, but adding new students/classes is locked until either records are archived or an upgrade is purchased.
-2. **Account Suspension**:
-   - Access to management routes is temporarily locked behind an upgrade checkout screen, preserving all school data for 90 days.
+### 5.3 In-App Trial Indicators
+
+- The top bar shows "{Plan} trial · Nd left", linking to Billing.
+- A school whose trial ended with AutoPay off is sent to `/expired`, which asks it to turn AutoPay on again.
 
 ---
 

@@ -20,12 +20,14 @@ const row = (overrides: Partial<PlanConfigRow> = {}): PlanConfigRow => ({
   name: "Starter",
   tagline: "For small schools.",
   monthlyPriceInr: 799,
+  yearlyPriceInr: 7990,
   maxStudents: 300,
   maxTeachers: 15,
   maxClasses: null,
   modules: ["TRANSPORT"],
   benefits: ["Up to 300 students"],
   popular: false,
+  comingSoon: false,
   ...overrides,
 });
 
@@ -46,12 +48,26 @@ describe("buildPlanCatalog", () => {
       name: "Starter",
       tagline: "For small schools.",
       monthlyPriceInr: 799,
+      yearlyPriceInr: 7990,
       limits: { maxStudents: 300, maxTeachers: 15, maxClasses: Infinity },
       modules: ["TRANSPORT"],
       features: ["Up to 300 students"],
       popular: false,
+      comingSoon: false,
     });
     expect(plans.PRO).toEqual(DEFAULT_PLANS.PRO);
+  });
+
+  it("prices a year at 20% off twelve months until one is saved", () => {
+    const plans = buildPlanCatalog([row({ yearlyPriceInr: null })]);
+    expect(plans.BASIC.yearlyPriceInr).toBe(7670);
+  });
+
+  it("has no Free plan, and Enterprise is coming soon by default", () => {
+    const plans = buildPlanCatalog([row({ plan: "FREE" })]);
+    expect(Object.keys(plans)).toEqual(["BASIC", "PRO", "ENTERPRISE"]);
+    expect(plans.ENTERPRISE.comingSoon).toBe(true);
+    expect(plans.BASIC.comingSoon).toBeFalsy();
   });
 
   it("drops modules and plans it doesn't know", () => {
@@ -60,7 +76,7 @@ describe("buildPlanCatalog", () => {
       row({ plan: "PLATINUM" }),
     ]);
     expect(plans.BASIC.modules).toEqual(["EXAMS"]);
-    expect(Object.keys(plans)).toEqual(["FREE", "BASIC", "PRO", "ENTERPRISE"]);
+    expect(Object.keys(plans)).toEqual(["BASIC", "PRO", "ENTERPRISE"]);
   });
 
   it("still applies old plan_limits rows to plans never saved", () => {
@@ -83,9 +99,9 @@ describe("buildPlanCatalog", () => {
   it("doesn't change the defaults it starts from", () => {
     buildPlanCatalog(
       [],
-      [{ plan: "FREE", maxStudents: 1, maxTeachers: 1, maxClasses: 1 }],
+      [{ plan: "BASIC", maxStudents: 1, maxTeachers: 1, maxClasses: 1 }],
     );
-    expect(DEFAULT_PLANS.FREE.limits.maxStudents).toBe(50);
+    expect(DEFAULT_PLANS.BASIC.limits.maxStudents).toBe(500);
   });
 });
 
@@ -131,20 +147,19 @@ describe("parsePlanInput", () => {
     });
   });
 
-  it("keeps Free free and never most popular", () => {
-    const free = planToInput(DEFAULT_PLANS.FREE);
-    expect(
-      parsePlanInput("FREE", { ...free, monthlyPriceInr: 99 }),
-    ).toMatchObject({ fieldErrors: { monthlyPriceInr: expect.any(String) } });
-    expect(parsePlanInput("FREE", { ...free, popular: true })).toMatchObject({
-      fieldErrors: { popular: expect.any(String) },
+  it("charges at least ₹1 a month and a year", () => {
+    expect(parsePlanInput("PRO", input({ monthlyPriceInr: 0 }))).toMatchObject({
+      fieldErrors: { monthlyPriceInr: "A plan costs at least ₹1" },
+    });
+    expect(parsePlanInput("PRO", input({ yearlyPriceInr: 0 }))).toMatchObject({
+      fieldErrors: { yearlyPriceInr: "A plan costs at least ₹1" },
     });
   });
 
-  it("charges at least ₹1 for a paid plan", () => {
-    expect(parsePlanInput("PRO", input({ monthlyPriceInr: 0 }))).toMatchObject({
-      error: "A paid plan costs at least ₹1 a month",
-    });
+  it("never makes a coming-soon plan most popular", () => {
+    expect(
+      parsePlanInput("ENTERPRISE", input({ comingSoon: true, popular: true })),
+    ).toMatchObject({ fieldErrors: { popular: expect.any(String) } });
   });
 });
 
@@ -176,6 +191,18 @@ describe("applyPlanInput", () => {
     expect(planToRow(plans.BASIC).maxClasses).toBeNull();
     expect(planToInput(plans.BASIC).maxClasses).toBeNull();
   });
+
+  it("saves the yearly price and the coming-soon switch", () => {
+    const plans = applyPlanInput(
+      DEFAULT_PLANS,
+      "BASIC",
+      parse({ yearlyPriceInr: 9000, comingSoon: true }),
+    );
+    expect(planToRow(plans.BASIC)).toMatchObject({
+      yearlyPriceInr: 9000,
+      comingSoon: true,
+    });
+  });
 });
 
 describe("plans by price", () => {
@@ -198,6 +225,15 @@ describe("plans by price", () => {
     ]);
   });
 
+  it("never names a coming-soon plan to upgrade to", () => {
+    // Only Enterprise, still coming soon, has analytics.
+    const onlyEnterprise: PlanCatalog = {
+      ...DEFAULT_PLANS,
+      PRO: { ...DEFAULT_PLANS.PRO, modules: [] },
+    };
+    expect(cheapestPlanWith(onlyEnterprise, "ANALYTICS")).toBeNull();
+  });
+
   it("names the cheapest plan that unlocks a module", () => {
     expect(cheapestPlanWith(DEFAULT_PLANS, "TRANSPORT")?.id).toBe("BASIC");
     expect(cheapestPlanWith(repriced, "EXAMS")?.id).toBe("BASIC");
@@ -213,9 +249,19 @@ describe("plans by price", () => {
     expect(cheapestPlanWith(none, "ANALYTICS")).toBeNull();
   });
 
-  it("recommends the cheapest plan with room at setup", () => {
+  it("recommends the cheapest open plan with room at setup", () => {
     // Pro (now cheapest) holds 2,000 students.
     expect(recommendedPlan(repriced, 400)).toBe("PRO");
-    expect(recommendedPlan(repriced, 5000)).toBe("ENTERPRISE");
+    // Enterprise is coming soon, so the biggest open plan.
+    expect(recommendedPlan(repriced, 5000)).toBe("PRO");
+    const enterpriseOpen: PlanCatalog = {
+      ...repriced,
+      ENTERPRISE: { ...repriced.ENTERPRISE, comingSoon: false },
+    };
+    expect(recommendedPlan(enterpriseOpen, 5000)).toBe("ENTERPRISE");
+  });
+
+  it("recommends the most popular open plan when the size is unknown", () => {
+    expect(recommendedPlan(DEFAULT_PLANS)).toBe("PRO");
   });
 });

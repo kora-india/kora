@@ -11,13 +11,8 @@ import { getClientIp } from "@/lib/ip";
 import { z } from "zod";
 import { LogoUrlSchema } from "@/lib/logo-url";
 import { seedStarterData } from "@/lib/onboarding";
-import {
-  applyPaidMonth,
-  isSubdomainAvailable,
-  isValidRazorpaySignature,
-} from "@/lib/billing";
-import { TRIAL_PLAN } from "@/lib/plans";
-import { TRIAL_DURATION_DAYS } from "@/lib/subscription";
+import { isSubdomainAvailable, trialEndFrom } from "@/lib/billing";
+import { isValidSubscriptionSignature } from "@/lib/razorpay";
 import { resolveTimeZone } from "@/lib/fees/timezone";
 
 const GRADING_SYSTEMS = ["CBSE_9_POINT", "PERCENTAGE_LETTER", "MARKS_ONLY"];
@@ -56,15 +51,15 @@ const SetupSchema = z.object({
   academicSession: z.string().optional(),
   gradingSystem: z.string().optional(),
   plan: z.enum(["BASIC", "PRO", "ENTERPRISE"]),
-  // U2: a trial needs no payment; anything else must carry one.
-  trial: z.boolean().optional(),
-  razorpay_payment_id: z.string().optional(),
-  razorpay_order_id: z.string().optional(),
-  razorpay_signature: z.string().optional(),
+  cycle: z.enum(["MONTHLY", "YEARLY"]).default("MONTHLY"),
+  // U2: every new school starts its trial with an approved AutoPay mandate.
+  razorpay_subscription_id: z.string().min(1),
+  razorpay_payment_id: z.string().min(1),
+  razorpay_signature: z.string().min(1),
 });
 
 export async function POST(req: Request) {
-  // Set once a paid request's payment is recorded, so errors can say so.
+  // Set once the approved mandate is recorded, so errors can say so.
   let paymentSaved = false;
   try {
     const ip = getClientIp(req);
@@ -151,25 +146,18 @@ export async function POST(req: Request) {
       classes,
       academicSession,
       gradingSystem,
-      trial,
+      plan,
+      cycle,
       razorpay_payment_id,
-      razorpay_order_id,
+      razorpay_subscription_id,
       razorpay_signature,
     } = parsed.data;
-    const isTrial = trial === true;
-    // A trial runs on the plan with every feature (see hasFeatureAccess).
-    const plan = isTrial ? TRIAL_PLAN : parsed.data.plan;
 
     let paidOrderId: string | null = null;
-    if (!isTrial) {
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        return NextResponse.json(
-          { error: "Payment details are missing" },
-          { status: 400 },
-        );
-      }
-
-      // 1. Verify Razorpay Payment Signature (Fail closed, constant-time)
+    // The trial ends, and AutoPay first charges, on the date the mandate says.
+    let trialEndsAt: Date | null = null;
+    {
+      // 1. Verify the mandate approval's signature (fail closed, constant-time)
       const razorpaySecret = process.env.RAZORPAY_KEY_SECRET;
       if (!razorpaySecret) {
         schoolLogger.error(
@@ -181,16 +169,16 @@ export async function POST(req: Request) {
         );
       }
       if (
-        !isValidRazorpaySignature(
-          razorpay_order_id,
+        !isValidSubscriptionSignature(
           razorpay_payment_id,
+          razorpay_subscription_id,
           razorpay_signature,
           razorpaySecret,
         )
       ) {
         schoolLogger.warn(
-          { subdomain, razorpay_order_id },
-          "Invalid Razorpay payment signature",
+          { subdomain, razorpay_subscription_id },
+          "Invalid AutoPay approval signature",
         );
         return NextResponse.json(
           { error: "Payment verification failed" },
@@ -198,13 +186,16 @@ export async function POST(req: Request) {
         );
       }
 
-      // 2. Validate Order server-side (tied to plan, caller, and not yet consumed)
+      // 2. Validate the checkout server-side (tied to plan, caller, and unused)
       const storedOrder = await prisma.subscriptionOrder.findUnique({
-        where: { orderId: razorpay_order_id },
+        where: { orderId: razorpay_subscription_id },
       });
 
       if (!storedOrder || storedOrder.purpose !== "SETUP") {
-        schoolLogger.warn({ razorpay_order_id }, "Payment order not found");
+        schoolLogger.warn(
+          { razorpay_subscription_id },
+          "Payment order not found",
+        );
         return NextResponse.json(
           { error: "Payment order not found" },
           { status: 400 },
@@ -214,7 +205,7 @@ export async function POST(req: Request) {
       if (storedOrder.userId !== session.user.id) {
         schoolLogger.warn(
           {
-            razorpay_order_id,
+            razorpay_subscription_id,
             orderUserId: storedOrder.userId,
             currentUserId: session.user.id,
           },
@@ -234,7 +225,7 @@ export async function POST(req: Request) {
         storedOrder.schoolId === null;
       if (storedOrder.status !== "PENDING" && !retryingPaidOrder) {
         schoolLogger.warn(
-          { razorpay_order_id },
+          { razorpay_subscription_id },
           "Payment order has already been consumed",
         );
         return NextResponse.json(
@@ -243,14 +234,19 @@ export async function POST(req: Request) {
         );
       }
 
-      if (storedOrder.plan !== plan) {
+      if (storedOrder.plan !== plan || storedOrder.billingCycle !== cycle) {
         schoolLogger.warn(
-          { orderPlan: storedOrder.plan, requestedPlan: plan },
+          {
+            orderPlan: storedOrder.plan,
+            requestedPlan: plan,
+            orderCycle: storedOrder.billingCycle,
+            requestedCycle: cycle,
+          },
           "Plan mismatch between payment order and requested school plan",
         );
         return NextResponse.json(
           {
-            error: `Payment order is for plan ${storedOrder.plan}, but requested plan is ${plan}`,
+            error: `AutoPay is set up for the ${storedOrder.plan} plan, but setup asked for ${plan}`,
           },
           { status: 400 },
         );
@@ -284,11 +280,12 @@ export async function POST(req: Request) {
           );
         }
         schoolLogger.info(
-          { razorpay_order_id, userId: session.user.id, plan },
-          "Setup payment recorded",
+          { razorpay_subscription_id, userId: session.user.id, plan },
+          "Setup mandate recorded",
         );
       }
       paidOrderId = storedOrder.id;
+      trialEndsAt = storedOrder.startAt ?? trialEndFrom(new Date());
     }
 
     // From here a paid request has its payment saved; failures say so, and
@@ -300,7 +297,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error: paymentSaved
-            ? "That school ID is taken. Choose another one to finish setup; your payment is saved."
+            ? "That school ID is taken. Choose another one to finish setup; your AutoPay is saved."
             : "That school ID is taken",
           code: "SUBDOMAIN_TAKEN",
           paymentSaved,
@@ -340,7 +337,8 @@ export async function POST(req: Request) {
             txOrder.status !== "PAID" ||
             txOrder.paymentId !== razorpay_payment_id ||
             txOrder.schoolId !== null ||
-            txOrder.plan !== plan)
+            txOrder.plan !== plan ||
+            txOrder.billingCycle !== cycle)
         ) {
           throw new Error("ORDER_INVALID_OR_ALREADY_USED");
         }
@@ -377,23 +375,20 @@ export async function POST(req: Request) {
           },
         });
 
-        if (isTrial) {
-          const trialEndsAt = new Date(
-            Date.now() + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000,
-          );
-          await tx.subscription.create({
-            data: {
-              schoolId: newSchool.id,
-              plan,
-              status: "TRIAL",
-              trialEndsAt,
-              currentPeriodStart: new Date(),
-              currentPeriodEnd: trialEndsAt,
-            },
-          });
-        } else {
-          await applyPaidMonth(tx, newSchool.id, plan);
-        }
+        // The trial runs on the chosen plan; AutoPay charges when it ends.
+        await tx.subscription.create({
+          data: {
+            schoolId: newSchool.id,
+            plan,
+            billingCycle: cycle,
+            status: "TRIAL",
+            trialEndsAt,
+            currentPeriodStart: new Date(),
+            currentPeriodEnd: trialEndsAt,
+            razorpaySubscriptionId: razorpay_subscription_id,
+            mandateStatus: "authenticated",
+          },
+        });
 
         await tx.user.update({
           where: { id: session.user.id },

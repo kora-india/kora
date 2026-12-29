@@ -38,7 +38,6 @@ const stagger = {
 };
 
 const PLAN_BADGE: Record<string, string> = {
-  FREE: "bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-900 dark:text-gray-400 dark:border-gray-700",
   BASIC:
     "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
   PRO: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950 dark:text-violet-400 dark:border-violet-800",
@@ -425,7 +424,7 @@ export function SuperAdminDashboardContent({
                       <td className="py-3 px-3">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-                            PLAN_BADGE[s.plan] ?? PLAN_BADGE.FREE
+                            PLAN_BADGE[s.plan] ?? PLAN_BADGE.BASIC
                           }`}
                         >
                           {s.planName}

@@ -85,7 +85,7 @@ This starts both apps:
 - Timetable, with conflict checks and optional AI scheduling
 - Payroll and salary slips
 - Notices and homework
-- Plans, a 14-day free trial and online billing
+- Plans, a 3-month free trial and Razorpay AutoPay billing
 
 ---
 

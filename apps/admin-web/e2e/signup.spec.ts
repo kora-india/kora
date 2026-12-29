@@ -1,6 +1,7 @@
 import {
   expect,
   fillSchoolDetails,
+  razorpayCalls,
   signUp,
   stubThirdParties,
   test,
@@ -20,7 +21,30 @@ test("a new school signs up, sets up and lands on its dashboard", async ({
     password: "sunrise-password",
   });
   await fillSchoolDetails(page, schoolName);
-  await page.getByRole("button", { name: "Start 14-day free trial" }).click();
+
+  // 400 students: the smallest plan fits. (plan-editing.spec.ts may have
+  // renamed and repriced it.) Enterprise isn't open yet.
+  const smallest = page.getByRole("radio", { name: /, ₹[\d,]+ a month$/ });
+  await expect(smallest.first()).toBeChecked();
+  await expect(
+    page.getByRole("radio", { name: "Enterprise, coming soon" }),
+  ).toBeDisabled();
+  await page.screenshot({
+    path: testInfo.outputPath("choose-plan-monthly.png"),
+    fullPage: true,
+  });
+  await page
+    .getByRole("radiogroup", { name: "How often to pay" })
+    .getByText("Yearly")
+    .click();
+  await expect(page.getByText(/then ₹[\d,]+ a year by AutoPay/)).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("choose-plan-yearly.png"),
+    fullPage: true,
+  });
+
+  // Starting the trial opens Razorpay to approve AutoPay; the stub approves.
+  await page.getByRole("button", { name: "Start 3-month free trial" }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Asha");
@@ -29,8 +53,19 @@ test("a new school signs up, sets up and lands on its dashboard", async ({
     page.getByRole("main").getByText(`${schoolName} ·`),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: /Free trial · \d+d left/ }),
+    page.getByRole("link", { name: /\w+ trial · \d+d left/ }),
   ).toBeVisible();
+
+  // AutoPay first charges, yearly, when the 3-month trial ends.
+  const calls = await razorpayCalls();
+  const created = calls.findLast((c) => c.path === "/v1/subscriptions");
+  const plan = calls.findLast(
+    (c) => c.path === "/v1/plans" && c.body.period === "yearly",
+  );
+  expect(plan?.body.item.currency).toBe("INR");
+  const startsIn = (created!.body.start_at * 1000 - Date.now()) / 86_400_000;
+  expect(startsIn).toBeGreaterThan(88);
+  expect(startsIn).toBeLessThan(93);
 
   // Onboarding ends by asking how to bring the students in.
   const panel = page.getByRole("region", { name: "Add your students" });
