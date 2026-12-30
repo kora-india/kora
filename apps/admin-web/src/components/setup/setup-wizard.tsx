@@ -258,7 +258,7 @@ export function SetupWizard({ plans }: Readonly<{ plans: PlanCatalog }>) {
       }
       const chosen = plans[plan];
       const checkout = new Razorpay({
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        key: data.keyId,
         subscription_id: data.subscriptionId,
         name: "Kora",
         description: `${chosen.name} · ${TRIAL_MONTHS} months free, then ${formatPlanPrice(chosen, cycle)}/${cycleUnit(cycle)}`,

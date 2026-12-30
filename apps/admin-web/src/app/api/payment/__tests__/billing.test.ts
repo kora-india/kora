@@ -223,6 +223,8 @@ describe("AutoPay", () => {
     const body = await res.json();
     expect(res.status).toBe(200);
 
+    expect(body.keyId).toBe(KEY_ID);
+    expect(JSON.stringify(body)).not.toContain(SECRET);
     expect(callsTo("/plans")[0].body).toMatchObject({
       period: "yearly",
       interval: 1,
@@ -295,6 +297,8 @@ describe("AutoPay", () => {
     );
     const body = await res.json();
     expect(res.status).toBe(200);
+    expect(body.keyId).toBe(KEY_ID);
+    expect(JSON.stringify(body)).not.toContain(SECRET);
     expect(new Date(body.startAt)).toEqual(trialEndsAt);
     expect(callsTo("/subscriptions")[0].body.start_at).toBe(unix(trialEndsAt));
     expect(callsTo("/subscriptions")[0].body.total_count).toBe(120);

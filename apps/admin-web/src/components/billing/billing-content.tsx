@@ -176,7 +176,7 @@ export function BillingContent({
         );
       }
       new Razorpay({
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        key: data.keyId,
         subscription_id: data.subscriptionId,
         name: "Kora",
         description: `${plan.name} · ${formatPlanPrice(plan, cycle)}/${cycleUnit(cycle)}`,

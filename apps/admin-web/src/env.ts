@@ -23,11 +23,7 @@ interface Feature {
 const FEATURES: Feature[] = [
   {
     name: "Payments (Razorpay)",
-    vars: [
-      "RAZORPAY_KEY_ID",
-      "RAZORPAY_KEY_SECRET",
-      "NEXT_PUBLIC_RAZORPAY_KEY_ID",
-    ],
+    vars: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
     effect: "schools can't set up AutoPay, so new schools can't start",
   },
   {

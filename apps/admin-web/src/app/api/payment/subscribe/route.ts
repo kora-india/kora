@@ -203,6 +203,8 @@ export async function POST(req: Request) {
       "AutoPay checkout opened",
     );
     return NextResponse.json({
+      // Checkout must use the same public key ID that created this subscription.
+      keyId: keys.keyId,
       subscriptionId: subscription.id,
       plan: planId,
       cycle,

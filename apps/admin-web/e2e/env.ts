@@ -106,7 +106,6 @@ export function e2eEnv(): Record<string, string> {
     RAZORPAY_API_URL: `${RAZORPAY_FAKE_URL}/v1`,
     RAZORPAY_KEY_ID: RAZORPAY.keyId,
     RAZORPAY_KEY_SECRET: RAZORPAY.keySecret,
-    NEXT_PUBLIC_RAZORPAY_KEY_ID: RAZORPAY.keyId,
     RAZORPAY_WEBHOOK_SECRET: "e2e-razorpay-webhook-secret",
     SUPER_ADMIN_EMAIL: SUPER_ADMIN.email,
     SUPER_ADMIN_PASSWORD: SUPER_ADMIN.password,

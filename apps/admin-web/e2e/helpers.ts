@@ -44,6 +44,9 @@ export const uniqueId = () =>
 const checkoutStub = `
 window.Razorpay = function (options) {
   this.open = async function () {
+    if (options.key !== ${JSON.stringify(RAZORPAY.keyId)}) {
+      throw new Error("Checkout key does not match the subscription key");
+    }
     window.__razorpayOpened = options;
     var paymentId = "pay_e2e" + Math.random().toString(36).slice(2, 10);
     var key = await crypto.subtle.importKey(
