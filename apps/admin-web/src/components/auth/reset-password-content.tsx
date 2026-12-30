@@ -1,14 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import Image from "next/image";
-import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff } from "lucide-react";
+import {
+  AuthShell,
+  AuthSpinner,
+  authButtonClass,
+  authInputClass,
+} from "@/components/auth/auth-shell";
 import { resetPassword } from "@/lib/actions/password-reset";
 
 const ResetPasswordSchema = z
@@ -26,134 +31,197 @@ type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
 export function ResetPasswordContent({ token }: Readonly<{ token: string }>) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
+  // Why the reset was refused; stays on the page, with a way to a new link.
+  const [error, setError] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ResetPasswordInput>({
     resolver: zodResolver(ResetPasswordSchema),
   });
 
   const onSubmit = async (data: ResetPasswordInput) => {
-    const result = await resetPassword({ token, ...data });
-    if (result.error) {
-      toast.error(result.error);
+    setError(null);
+    try {
+      const result = await resetPassword({ token, ...data });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+    } catch {
+      toast.error(
+        "Couldn't reset your password. Check your internet and try again.",
+      );
       return;
     }
     toast.success("Password reset. Please sign in with your new password.");
     router.push("/login");
   };
 
+  const newPassword = watch("newPassword") ?? "";
+  const confirmPassword = watch("confirmPassword") ?? "";
+
+  if (!token) {
+    return (
+      <AuthShell
+        title="This link doesn't work"
+        subtitle="The reset link is incomplete. Request a new one and open it from your email."
+      >
+        <Link href="/forgot-password" className={authButtonClass}>
+          Request a new link
+        </Link>
+        <BackToSignIn />
+      </AuthShell>
+    );
+  }
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-8">
-      <div className="w-full max-w-sm">
-        <div className="flex items-center gap-2 mb-8">
-          <Image
-            src="/kora-icon.png"
-            alt="Kora"
-            width={32}
-            height={32}
-            className="h-8 w-8 object-contain"
-          />
-          <span className="font-bold text-lg">Kora</span>
+    <AuthShell
+      title="Set a new password"
+      subtitle="You'll be signed out everywhere and use it from now on"
+    >
+      {error && (
+        <div
+          role="alert"
+          className="mb-5 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {error}
+          <Link
+            href="/forgot-password"
+            className="mt-1.5 block w-fit font-medium underline underline-offset-2"
+          >
+            Get a new link
+          </Link>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div>
+          <label
+            htmlFor="new-password"
+            className="text-sm font-medium mb-1.5 block"
+          >
+            New password
+          </label>
+          <div className="relative">
+            <input
+              {...register("newPassword")}
+              id="new-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              aria-invalid={!!errors.newPassword}
+              aria-describedby="new-password-hint"
+              className={`${authInputClass} pr-10`}
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" aria-hidden />
+              ) : (
+                <Eye className="w-4 h-4" aria-hidden />
+              )}
+            </button>
+          </div>
+          <FieldHint
+            id="new-password-hint"
+            met={newPassword.length >= 8}
+            error={errors.newPassword?.message}
+          >
+            At least 8 characters
+          </FieldHint>
         </div>
 
-        {!token ? (
-          <div className="space-y-4">
-            <h2 className="text-2xl font-bold">Invalid reset link</h2>
-            <p className="text-muted-foreground text-sm">
-              This password reset link is missing its token. Please request a
-              new one.
-            </p>
-            <Link
-              href="/forgot-password"
-              className="inline-flex items-center gap-1.5 text-sm text-violet-600 hover:underline"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Request a new link
-            </Link>
-          </div>
-        ) : (
-          <>
-            <div className="mb-8">
-              <h2 className="text-2xl font-bold mb-1">Set a new password</h2>
-              <p className="text-muted-foreground text-sm">
-                Choose a new password for your account
-              </p>
-            </div>
+        <div>
+          <label
+            htmlFor="confirm-password"
+            className="text-sm font-medium mb-1.5 block"
+          >
+            Confirm password
+          </label>
+          <input
+            {...register("confirmPassword")}
+            id="confirm-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            aria-invalid={!!errors.confirmPassword}
+            aria-describedby="confirm-password-hint"
+            className={authInputClass}
+          />
+          <FieldHint
+            id="confirm-password-hint"
+            met={confirmPassword !== "" && confirmPassword === newPassword}
+            error={errors.confirmPassword?.message}
+          >
+            {confirmPassword !== "" && confirmPassword === newPassword
+              ? "Passwords match"
+              : "Type the same password again"}
+          </FieldHint>
+        </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="new-password"
-                  className="text-sm font-medium mb-1.5 block"
-                >
-                  New Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="new-password"
-                    {...register("newPassword")}
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    placeholder="At least 8 characters"
-                    className="w-full h-10 px-3 pr-10 rounded-lg border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
-                  />
-                  <button
-                    type="button"
-                    aria-label={
-                      showPassword ? "Hide password" : "Show password"
-                    }
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-                {errors.newPassword && (
-                  <p className="text-xs text-destructive mt-1">
-                    {errors.newPassword.message}
-                  </p>
-                )}
-              </div>
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className={authButtonClass}
+        >
+          {isSubmitting && <AuthSpinner />}
+          Reset password
+        </button>
+      </form>
 
-              <div>
-                <label
-                  htmlFor="confirm-password"
-                  className="text-sm font-medium mb-1.5 block"
-                >
-                  Confirm Password
-                </label>
-                <input
-                  id="confirm-password"
-                  {...register("confirmPassword")}
-                  autoComplete="new-password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Repeat new password"
-                  className="w-full h-10 px-3 rounded-lg border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
-                />
-                {errors.confirmPassword && (
-                  <p className="text-xs text-destructive mt-1">
-                    {errors.confirmPassword.message}
-                  </p>
-                )}
-              </div>
+      <BackToSignIn />
+    </AuthShell>
+  );
+}
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full h-10 bg-violet-600 hover:bg-violet-700 text-white rounded-lg font-medium text-sm transition-colors disabled:opacity-50"
-              >
-                Reset password
-              </button>
-            </form>
-          </>
-        )}
-      </div>
+/** The line under a password field: its rule, a tick once met, or the error. */
+function FieldHint({
+  id,
+  met,
+  error,
+  children,
+}: Readonly<{
+  id: string;
+  met: boolean;
+  error?: string;
+  children: ReactNode;
+}>) {
+  if (met) {
+    return (
+      <p
+        id={id}
+        className="mt-1.5 flex items-center gap-1 text-xs text-green-700 dark:text-green-400"
+      >
+        <Check className="h-3.5 w-3.5" aria-hidden />
+        {children}
+      </p>
+    );
+  }
+  return (
+    <p
+      id={id}
+      className={`mt-1.5 text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+    >
+      {error ?? children}
+    </p>
+  );
+}
+
+function BackToSignIn() {
+  return (
+    <div className="mt-8 text-sm">
+      <Link
+        href="/login"
+        className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back to sign in
+      </Link>
     </div>
   );
 }
