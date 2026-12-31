@@ -1,5 +1,5 @@
 import { SEEDED } from "./env";
-import { expect, signIn, test } from "./helpers";
+import { confirmAction, expect, signIn, test } from "./helpers";
 
 /** "Pay Full Due (₹4,500)" → 4500 */
 const rupees = (text: string | null) =>
@@ -32,6 +32,7 @@ test("a fee taken at the desk prints a one-page receipt that matches it", async 
   await page.getByRole("button", { name: "Allocate Oldest First" }).click();
   await page.getByRole("button", { name: "Preview Allocation" }).click();
   await page.getByRole("button", { name: "Confirm & Print Receipt" }).click();
+  await confirmAction(page, "Record this payment?", "Record payment");
 
   // The receipt is printed from a hidden frame; read what it sends to print.
   const frame = page.locator("#kora-receipt-print-frame");

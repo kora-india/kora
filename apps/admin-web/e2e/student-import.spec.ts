@@ -1,5 +1,5 @@
 import { SEEDED } from "./env";
-import { expect, signIn, test } from "./helpers";
+import { confirmAction, expect, signIn, test } from "./helpers";
 
 const csv = (lines: string[]) => ({
   name: "students.csv",
@@ -44,6 +44,7 @@ test("a sheet headed the way a school writes it imports, row problems named", as
   await expect(dialog.getByRole("cell", { name: "Myra Prasad" })).toBeVisible();
 
   await dialog.getByRole("button", { name: "Start Import" }).click();
+  await confirmAction(page, "Import 4 students?", "Import");
   await expect(dialog.getByText("Import Complete")).toBeVisible();
   // Roll 042 and roll 42 are the same roll; Kavya has no parent name.
   await expect(
@@ -93,6 +94,7 @@ test("columns it can't read are matched by hand before importing", async ({
   ).toBeVisible();
 
   await start.click();
+  await confirmAction(page, "Import 1 student?", "Import");
   await expect(dialog.getByText("Import Complete")).toBeVisible();
   await expect(dialog.locator("p.text-3xl").first()).toHaveText("1");
 });

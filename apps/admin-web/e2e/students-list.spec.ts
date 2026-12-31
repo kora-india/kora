@@ -1,5 +1,5 @@
 import { SEEDED } from "./env";
-import { expect, signIn, test } from "./helpers";
+import { confirmAction, expect, signIn, test } from "./helpers";
 
 test("a long student list pages, and the page size can change", async ({
   page,
@@ -25,6 +25,7 @@ test("a long student list pages, and the page size can change", async ({
     ),
   });
   await page.getByRole("button", { name: "Start Import" }).click();
+  await confirmAction(page, "Import 25 students?", "Import");
   await expect(page.getByText("Import Complete")).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
 

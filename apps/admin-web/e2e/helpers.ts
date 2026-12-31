@@ -163,6 +163,18 @@ export async function signIn(
   await expect(page).toHaveURL(landing);
 }
 
+/** Says yes in the "are you sure?" dialog that important actions open. */
+export async function confirmAction(
+  page: Page,
+  title: string | RegExp,
+  button: string,
+) {
+  await page
+    .getByRole("dialog", { name: title })
+    .getByRole("button", { name: button, exact: true })
+    .click();
+}
+
 /** On the forced first-sign-in page: replaces the temporary password. */
 export async function chooseOwnPassword(
   page: Page,
@@ -175,6 +187,7 @@ export async function chooseOwnPassword(
   await page.getByLabel(/^New Password/).fill(password);
   await page.getByLabel("Confirm New Password").fill(password);
   await page.getByRole("button", { name: "Save and continue" }).click();
+  await confirmAction(page, "Change your password?", "Change password");
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 

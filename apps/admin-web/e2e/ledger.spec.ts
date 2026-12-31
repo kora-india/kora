@@ -1,5 +1,5 @@
 import { SEEDED } from "./env";
-import { expect, signIn, test } from "./helpers";
+import { confirmAction, expect, signIn, test } from "./helpers";
 
 test("a fee taken shows on the ledger with who took it, and in the activity log", async ({
   page,
@@ -17,6 +17,10 @@ test("a fee taken shows on the ledger with who took it, and in the activity log"
   await page.getByRole("button", { name: "Allocate Oldest First" }).click();
   await page.getByRole("button", { name: "Preview Allocation" }).click();
   await page.getByRole("button", { name: "Confirm & Print Receipt" }).click();
+  const check = page.getByRole("dialog", { name: "Record this payment?" });
+  await expect(check).toContainText("Vikas Kumar");
+  await expect(check).toContainText("₹500");
+  await confirmAction(page, "Record this payment?", "Record payment");
   const receiptNo = (
     await page
       .getByText(/^RCP-\d{4}-\d{5}$/)
@@ -80,7 +84,7 @@ test("the fees page has no logs tab; its old link opens the ledger", async ({
   await expect(page).toHaveURL(/\/ledger$/);
   await page.goto("/fees");
   await expect(
-    page.getByRole("button", { name: "Fee Collection" }),
+    page.getByRole("button", { name: "Collect", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Logs & Activities" }),

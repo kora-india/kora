@@ -428,6 +428,67 @@ describe("AutoPay", () => {
     });
   });
 
+  it("keeps an ended AutoPay off when an older event arrives late", async () => {
+    const before = await subscription();
+    expect(before.mandateStatus).toBe("cancelled");
+    const id = before.razorpaySubscriptionId!;
+    const late = (name: string, status: string, extra: object = {}) =>
+      webhook(
+        signedEvent({
+          event: name,
+          payload: { subscription: { entity: { id, status, ...extra } } },
+        }),
+      );
+
+    for (const [name, status] of [
+      ["subscription.authenticated", "authenticated"],
+      ["subscription.activated", "active"],
+      ["subscription.pending", "pending"],
+      ["subscription.updated", "active"],
+    ] as const) {
+      expect((await late(name, status)).status).toBe(200);
+      expect((await subscription()).mandateStatus).toBe("cancelled");
+    }
+
+    // A charge taken before it ended still counts as paid time.
+    const start = before.currentPeriodEnd!;
+    const end = addMonths(start, 12);
+    await late("subscription.charged", "active", {
+      current_start: unix(start),
+      current_end: unix(end),
+    });
+    expect(await subscription()).toMatchObject({
+      status: "ACTIVE",
+      currentPeriodEnd: new Date(unix(end) * 1000),
+      mandateStatus: "cancelled",
+      cancelledAt: before.cancelledAt,
+      cancelReason: before.cancelReason,
+    });
+
+    // So the school can turn AutoPay on again for the same plan.
+    signAs(adminId, schoolId);
+    const again = await subscribe(
+      json({
+        plan: before.plan,
+        cycle: before.billingCycle,
+        purpose: "AUTOPAY",
+      }),
+    );
+    expect(again.status).toBe(200);
+    const { subscriptionId } = await again.json();
+    expect((await confirm(json(approval(subscriptionId)))).status).toBe(200);
+    expect(await subscription()).toMatchObject({
+      razorpaySubscriptionId: subscriptionId,
+      mandateStatus: "authenticated",
+      cancelledAt: null,
+      cancelReason: null,
+    });
+
+    // And the old mandate's events no longer reach it.
+    await late("subscription.cancelled", "cancelled");
+    expect((await subscription()).mandateStatus).toBe("authenticated");
+  });
+
   it("refuses a webhook with a bad signature", async () => {
     const res = await webhook(
       signedEvent({ event: "subscription.charged" }, "someone-else"),
@@ -488,6 +549,71 @@ describe("AutoPay", () => {
     ).toHaveLength(1);
     expect((await subscription()).mandateStatus).toBe("cancelled");
     expect((await cancel()).status).toBe(400);
+
+    // Razorpay's own notice of it doesn't rewrite who turned it off.
+    await webhook(
+      signedEvent({
+        event: "subscription.cancelled",
+        payload: {
+          subscription: {
+            entity: { id: body.subscriptionId, status: "cancelled" },
+          },
+        },
+      }),
+    );
+    expect((await subscription()).cancelReason).toBe(
+      "AutoPay turned off by the school admin",
+    );
+  });
+
+  it("keeps AutoPay when saving an approval fails once and a charge comes next", async () => {
+    const { subscriptionId } = await (
+      await subscribe(
+        json({ plan: "PRO", cycle: "MONTHLY", purpose: "AUTOPAY" }),
+      )
+    ).json();
+    const { currentPeriodEnd } = await subscription();
+    const send = (name: string, status: string, extra: object = {}) =>
+      webhook(
+        signedEvent({
+          event: name,
+          payload: {
+            subscription: { entity: { id: subscriptionId, status, ...extra } },
+            payment: { entity: { id: `pay_next_${run}`, amount: 199_900 } },
+          },
+        }),
+      );
+
+    await prisma.$executeRawUnsafe(
+      `CREATE FUNCTION autopay_blip_${run}() RETURNS trigger AS $f$ BEGIN RAISE EXCEPTION 'blip'; END $f$ LANGUAGE plpgsql`,
+    );
+    await prisma.$executeRawUnsafe(
+      `CREATE TRIGGER autopay_blip BEFORE UPDATE ON subscriptions FOR EACH ROW WHEN (OLD."schoolId" = '${schoolId}') EXECUTE FUNCTION autopay_blip_${run}()`,
+    );
+    try {
+      const failed = await send("subscription.authenticated", "authenticated");
+      expect(failed.status).toBe(500);
+    } finally {
+      await prisma.$executeRawUnsafe(
+        `DROP FUNCTION autopay_blip_${run}() CASCADE`,
+      );
+    }
+
+    // Even with no retry in between, the charge applies the approval first.
+    const end = addMonths(currentPeriodEnd!, 1);
+    calls = [];
+    const charged = await send("subscription.charged", "active", {
+      current_start: unix(currentPeriodEnd!),
+      current_end: unix(end),
+    });
+    expect(await charged.json()).toMatchObject({ outcome: "applied" });
+    expect(callsTo(`/subscriptions/${subscriptionId}/cancel`)).toHaveLength(0);
+    expect(await subscription()).toMatchObject({
+      razorpaySubscriptionId: subscriptionId,
+      mandateStatus: "active",
+      currentPeriodEnd: new Date(unix(end) * 1000),
+      paidAmount: 199_900,
+    });
   });
 
   describe("moving to a bigger plan in paid time", () => {

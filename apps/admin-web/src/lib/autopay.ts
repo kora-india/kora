@@ -2,6 +2,7 @@ import { prisma, type Prisma } from "@schoolos/db";
 import { createLogger } from "@schoolos/logger";
 import { isPaidPlan, type BillingCycle, type PaidPlanId } from "@/lib/plans";
 import { addMonths, cycleMonths } from "@/lib/billing";
+import { ENDED_MANDATE_STATES } from "@/lib/mandate";
 import {
   cancelRazorpaySubscription,
   razorpayKeys,
@@ -140,7 +141,8 @@ export interface RazorpayEvent {
 /**
  * Applies one Razorpay webhook event. Only events for a school's current
  * mandate change it; a mandate replaced since is ignored. Safe to receive
- * twice or out of order: a charge only ever moves the paid period forward.
+ * twice or out of order: a charge only ever moves the paid period forward,
+ * and a mandate that has ended stays ended.
  */
 export async function handleRazorpayEvent(
   event: RazorpayEvent,
@@ -242,6 +244,20 @@ export async function handleRazorpayEvent(
 
   const { schoolId } = subscription;
   const status = entity.status;
+  // Razorpay may deliver an older event after the one that ended the mandate.
+  // Checked by the database itself, so two events at once can't undo it.
+  const setMandate = (data: Prisma.SubscriptionUpdateManyMutationInput) =>
+    prisma.subscription.updateMany({
+      where: {
+        schoolId,
+        razorpaySubscriptionId: entity.id,
+        OR: [
+          { mandateStatus: null },
+          { mandateStatus: { notIn: ENDED_MANDATE_STATES } },
+        ],
+      },
+      data,
+    });
 
   const order =
     event.event === "subscription.charged"
@@ -257,10 +273,7 @@ export async function handleRazorpayEvent(
     !entity.current_end
   ) {
     // An upgrade's payment at approval. Its period is already on the school.
-    await prisma.subscription.update({
-      where: { schoolId },
-      data: { mandateStatus: status || "authenticated" },
-    });
+    await setMandate({ mandateStatus: status || "authenticated" });
   } else if (event.event === "subscription.charged") {
     const start = fromUnix(entity.current_start) ?? now;
     const end =
@@ -270,24 +283,23 @@ export async function handleRazorpayEvent(
       subscription.status !== "ACTIVE" ||
       !subscription.currentPeriodEnd ||
       end > subscription.currentPeriodEnd;
-    await prisma.subscription.update({
+    // The money was taken, so the time counts even if the mandate has ended.
+    const newPeriod = prisma.subscription.updateMany({
       where: { schoolId },
       data: {
-        mandateStatus: status || "active",
-        ...(isNewPeriod
-          ? {
-              status: "ACTIVE",
-              trialEndsAt: null,
-              currentPeriodStart: start,
-              currentPeriodEnd: end,
-              paidAmount:
-                order?.amount ?? event.payload?.payment?.entity?.amount ?? null,
-              cancelledAt: null,
-              cancelReason: null,
-            }
-          : {}),
+        status: "ACTIVE",
+        trialEndsAt: null,
+        currentPeriodStart: start,
+        currentPeriodEnd: end,
+        paidAmount:
+          order?.amount ?? event.payload?.payment?.entity?.amount ?? null,
       },
     });
+    const mandate = setMandate({
+      mandateStatus: status || "active",
+      ...(isNewPeriod ? { cancelledAt: null, cancelReason: null } : {}),
+    });
+    await prisma.$transaction([...(isNewPeriod ? [newPeriod] : []), mandate]);
     if (isNewPeriod) {
       const amount = event.payload?.payment?.entity?.amount;
       await logActivity(SYSTEM_ACTOR, {
@@ -307,20 +319,14 @@ export async function handleRazorpayEvent(
     ].includes(event.event)
   ) {
     // The school keeps whatever trial or paid time it has left.
-    await prisma.subscription.update({
-      where: { schoolId },
-      data: {
-        mandateStatus: status || event.event.slice("subscription.".length),
-        cancelledAt: now,
-        cancelReason: "AutoPay stopped",
-      },
+    await setMandate({
+      mandateStatus: event.event.slice("subscription.".length),
+      cancelledAt: now,
+      cancelReason: "AutoPay stopped",
     });
   } else if (status) {
     // authenticated, activated, pending, halted, paused, resumed, updated.
-    await prisma.subscription.update({
-      where: { schoolId },
-      data: { mandateStatus: status },
-    });
+    await setMandate({ mandateStatus: status });
   }
 
   await Promise.all([

@@ -2,6 +2,7 @@ import type { Locator } from "@playwright/test";
 import { SEEDED } from "./env";
 import {
   chooseOwnPassword,
+  confirmAction,
   expect,
   expectTurnedAway,
   lastEmail,
@@ -36,6 +37,7 @@ test("the school admin opens fees to a teacher and closes attendance", async ({
   await setAccess(dialog, "Fees", "View");
   await setAccess(dialog, "Attendance", "None");
   await dialog.getByRole("button", { name: "Save access" }).click();
+  await confirmAction(page, `Change ${teacher.name}'s access?`, "Save access");
   await expect(page.getByText(`${teacher.name}'s access saved`)).toBeVisible();
 
   const context = await newContext(browser, baseURL);
@@ -52,7 +54,7 @@ test("the school admin opens fees to a teacher and closes attendance", async ({
   ).toHaveCount(0);
   await teacherPage.goto("/fees");
   await expect(
-    teacherPage.getByRole("heading", { name: "Fee Management" }),
+    teacherPage.getByRole("heading", { name: "Fees", exact: true }),
   ).toBeVisible();
 
   await expect(sidebarLink(teacherPage, "Attendance")).toHaveCount(0);
@@ -95,6 +97,7 @@ test("a teacher can import attendance only once the admin allows it", async ({
 
   await setAccess(dialog, "Attendance", "Manage");
   await dialog.getByRole("button", { name: "Save access" }).click();
+  await confirmAction(page, "Change Rahul Verma's access?", "Save access");
   await expect(page.getByText("Rahul Verma's access saved")).toBeVisible();
 
   // Allowed, but only for their own sections, and this teacher has none.
@@ -231,7 +234,7 @@ test("an accountant login gets the money pages and nothing else", async ({
   // Importing balances changes what parents owe: school admins only.
   await accountant.goto("/fees");
   await expect(
-    accountant.getByRole("heading", { name: "Fee Management" }),
+    accountant.getByRole("heading", { name: "Fees", exact: true }),
   ).toBeVisible();
   await expect(
     accountant.getByRole("button", { name: "Import Balances" }),
@@ -249,34 +252,30 @@ test("an accountant login gets the money pages and nothing else", async ({
     accountant.getByPlaceholder("Search student by name or roll number..."),
   ).toHaveCount(1);
 
-  await accountant.goto("/fees?tab=settings");
+  const main = accountant.getByRole("main");
+  await accountant.goto("/fees?tab=plan");
   await expect(viewOnly).toBeVisible();
-  await expect(accountant.getByText("Tuition Fee").first()).toBeVisible();
-  for (const save of ["Save Late Fee Policy", "Save Fee Collection Policy"]) {
-    await expect(accountant.getByRole("button", { name: save })).toHaveCount(0);
+  await expect(
+    main.getByRole("textbox", { name: /^Tuition Fee for / }).first(),
+  ).toBeDisabled();
+  await expect(main.locator("input:not(:disabled)")).toHaveCount(0);
+  for (const change of [/^Edit /, "Add fee head", "Copy from another year"]) {
+    await expect(main.getByRole("button", { name: change })).toHaveCount(0);
   }
-  await expect(accountant.getByLabel("Edit fee component")).toHaveCount(0);
+  await accountant.screenshot({ path: testInfo.outputPath("fee-plan.png") });
+
+  await accountant.goto("/fees?tab=rules");
+  await expect(viewOnly).toBeVisible();
+  await expect(main.locator("input:disabled").first()).toBeVisible();
+  await expect(main.locator("input:not(:disabled)")).toHaveCount(0);
   await expect(
-    accountant.locator("form input:not(:disabled)").first(),
+    main.getByRole("button", { name: "Save", exact: true }),
   ).toHaveCount(0);
+  await accountant.screenshot({ path: testInfo.outputPath("fee-rules.png") });
 
-  await accountant.screenshot({
-    path: testInfo.outputPath("fee-settings.png"),
-  });
-
-  await accountant.goto("/fees?tab=assignments");
+  await accountant.goto("/fees?tab=bills");
   await expect(viewOnly).toBeVisible();
-  await expect(
-    accountant.getByRole("main").locator("select").first(),
-  ).toBeDisabled();
-
-  await accountant.goto("/fees?tab=generator");
-  await expect(viewOnly).toBeVisible();
-  await expect(
-    accountant.getByRole("main").locator('button[type="submit"]'),
-  ).toBeDisabled();
-  await accountant.screenshot({
-    path: testInfo.outputPath("generate-fees.png"),
-  });
+  await expect(main.locator('button[type="submit"]')).toBeDisabled();
+  await accountant.screenshot({ path: testInfo.outputPath("bills.png") });
   await context.close();
 });
