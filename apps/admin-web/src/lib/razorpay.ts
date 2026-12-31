@@ -139,7 +139,8 @@ export interface RazorpaySubscription {
 /**
  * A subscription for the school admin to approve in Checkout. With
  * `startAt`, approval costs ₹5 (refunded) and the first charge comes then;
- * without it, approval is the first charge.
+ * without it, approval is the first charge. `upfront` is charged at approval
+ * instead of the ₹5 and pays for the time until `startAt` (an upgrade).
  */
 export function createRazorpaySubscription(
   keys: RazorpayKeys,
@@ -147,16 +148,21 @@ export function createRazorpaySubscription(
     razorpayPlanId: string;
     cycle: BillingCycle;
     startAt: Date | null;
+    upfront?: { name: string; amount: number } | null;
     notes: Record<string, string>;
   },
 ) {
   return call<RazorpaySubscription>(keys, "POST", "/subscriptions", {
     plan_id: input.razorpayPlanId,
-    total_count: MANDATE_CHARGES[input.cycle],
+    // An upfront amount stands in for the first charge.
+    total_count: MANDATE_CHARGES[input.cycle] - (input.upfront ? 1 : 0),
     quantity: 1,
     customer_notify: 1,
     ...(input.startAt
       ? { start_at: Math.floor(input.startAt.getTime() / 1000) }
+      : {}),
+    ...(input.upfront
+      ? { addons: [{ item: { ...input.upfront, currency: "INR" } }] }
       : {}),
     notes: input.notes,
   });

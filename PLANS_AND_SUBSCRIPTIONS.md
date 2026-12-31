@@ -176,7 +176,12 @@ Razorpay posts subscription events to `/api/payment/webhook`, signed with `RAZOR
 - `subscription.pending` and `halted` record a failing mandate. The school keeps working for the 7-day grace period (`PAST_DUE`), then expires.
 - `subscription.cancelled`, `completed` and `expired` record that AutoPay stopped; the school keeps any trial or paid time it has left.
 
-From Billing, an admin can switch plan or cycle (a new mandate that starts when current time runs out; the old one is cancelled), or turn AutoPay off (`POST /api/payment/cancel`).
+From Billing, an admin can switch plan or cycle, or turn AutoPay off (`POST /api/payment/cancel`). Every switch is a new mandate, and the old one is cancelled. What it costs is decided by `quoteSwitch` (`apps/admin-web/src/lib/plan-switch.ts`), which both the Billing page and `POST /api/payment/subscribe` use:
+
+- **Bigger plan in paid time**: paid at the switch. The school pays the new plan's price less the unused days of what it has paid (`Subscription.paidAmount`), and a full month or year starts that day. Example: a year of Basic (₹9,590) with half its days left is worth about ₹4,795, so Pro yearly costs ₹19,190 − ₹4,795 = ₹14,395. Razorpay takes it as an upfront amount (`addons`) on a subscription whose `start_at` is the end of the new period.
+- **Pro monthly during a paid year**: refused until the paid year ends. Pro yearly is offered instead.
+- **Trial, smaller plan, or another cycle of the same plan**: nothing to pay now. The first charge comes when the current time runs out.
+- **No record of what was paid** (a period set by hand): refused, and the admin is asked to contact support.
 
 ### 5.3 In-App Trial Indicators
 

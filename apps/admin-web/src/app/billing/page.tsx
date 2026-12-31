@@ -38,6 +38,7 @@ export default async function BillingPage(props: {
           currentPeriodEnd: true,
           billingCycle: true,
           mandateStatus: true,
+          paidAmount: true,
         },
       },
     },
@@ -66,7 +67,10 @@ export default async function BillingPage(props: {
           ? evaluation.daysRemaining
           : null,
         trialEndsAt: school.subscription?.trialEndsAt?.toISOString() ?? null,
+        periodStart:
+          school.subscription?.currentPeriodStart?.toISOString() ?? null,
         periodEnd: school.subscription?.currentPeriodEnd?.toISOString() ?? null,
+        paidAmount: school.subscription?.paidAmount ?? null,
       }}
       suggestedPlan={plan && isPaidPlan(plan) ? plan : null}
     />

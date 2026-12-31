@@ -1,7 +1,8 @@
 import { prisma } from "@schoolos/db";
-import { addMonths, trialEndFrom, type BillingCycle } from "@/lib/plans";
+import { addMonths, trialEndFrom } from "@/lib/plans";
+import { autopayStartFor, cycleMonths } from "@/lib/plan-switch";
 
-export { addMonths, trialEndFrom };
+export { addMonths, autopayStartFor, cycleMonths, trialEndFrom };
 
 /**
  * Subscription billing through AutoPay (U2, U3).
@@ -51,36 +52,4 @@ export async function isSubdomainAvailable(
     }),
   ]);
   return !school && !reservation;
-}
-
-/** Months one charge pays for. */
-export const cycleMonths = (cycle: BillingCycle) =>
-  cycle === "YEARLY" ? 12 : 1;
-
-/**
- * Razorpay needs a start comfortably in the future; anything sooner than
- * this is charged at approval instead.
- */
-const MIN_DEFERRAL_MS = 15 * 60_000;
-
-/**
- * When a new mandate for an existing school should first charge: when its
- * trial or paid time runs out, so nothing is paid twice; null means at once
- * (the school has no time left).
- */
-export function autopayStartFor(
-  current: {
-    status?: string | null;
-    trialEndsAt?: Date | null;
-    currentPeriodEnd?: Date | null;
-  } | null,
-  now = new Date(),
-): Date | null {
-  const paidUntil =
-    current?.status === "TRIAL"
-      ? current.trialEndsAt
-      : current?.currentPeriodEnd;
-  return paidUntil && paidUntil.getTime() - now.getTime() > MIN_DEFERRAL_MS
-    ? paidUntil
-    : null;
 }

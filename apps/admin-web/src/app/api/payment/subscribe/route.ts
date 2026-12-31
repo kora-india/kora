@@ -8,11 +8,8 @@ import { paymentRatelimit, createRateLimitResponse } from "@/lib/ratelimit";
 import { getClientIp } from "@/lib/ip";
 import { getPlanCatalog } from "@/lib/plan-catalog";
 import { isAvailablePlan, planAmountPaise } from "@/lib/plans";
-import {
-  autopayStartFor,
-  isSubdomainAvailable,
-  trialEndFrom,
-} from "@/lib/billing";
+import { isSubdomainAvailable, trialEndFrom } from "@/lib/billing";
+import { quoteSwitch } from "@/lib/plan-switch";
 import { hasLiveMandate } from "@/lib/mandate";
 import {
   RazorpayError,
@@ -35,12 +32,15 @@ const SubscribeSchema = z.object({
     .min(3)
     .regex(/^[a-z0-9-]+$/)
     .optional(),
+  // Upgrades: the amount the billing page showed, in paise.
+  expectedCharge: z.number().int().optional(),
 });
 
 /**
  * Opens an AutoPay checkout: a Razorpay subscription for the chosen plan and
  * cycle, for the school admin to approve. A new school's first charge comes
  * when its trial ends; an existing school's when its trial or paid time does.
+ * Moving to a bigger plan in paid time is charged at approval (plan-switch.ts).
  */
 export async function POST(req: Request) {
   try {
@@ -69,7 +69,13 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    const { plan: planId, cycle, purpose, subdomain } = parsed.data;
+    const {
+      plan: planId,
+      cycle,
+      purpose,
+      subdomain,
+      expectedCharge,
+    } = parsed.data;
 
     if (purpose === "SETUP" && user.schoolId !== null) {
       return NextResponse.json(
@@ -90,7 +96,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const plan = (await getPlanCatalog())[planId];
+    const plans = await getPlanCatalog();
+    const plan = plans[planId];
     if (!isAvailablePlan(plan)) {
       return NextResponse.json(
         { error: `The ${plan.name} plan is coming soon` },
@@ -119,6 +126,7 @@ export async function POST(req: Request) {
 
     const now = new Date();
     let startAt: Date | null;
+    let upfrontAmount: number | null = null;
     if (purpose === "SETUP") {
       startAt = trialEndFrom(now);
     } else {
@@ -136,7 +144,44 @@ export async function POST(req: Request) {
           { status: 400 },
         );
       }
-      startAt = autopayStartFor(current, now);
+      const quote = quoteSwitch(plans, current, planId, cycle, now);
+      if (quote.kind === "yearly-only") {
+        return NextResponse.json(
+          {
+            error: `Your current plan is paid for until ${quote.until.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}. Choose ${plan.name} yearly to switch now, or pay monthly after that.`,
+          },
+          { status: 409 },
+        );
+      }
+      if (quote.kind === "unknown") {
+        logger.error(
+          { schoolId: user.schoolId },
+          "Upgrade refused: no record of what the current period cost",
+        );
+        return NextResponse.json(
+          {
+            error:
+              "We can't see what was paid for your current plan. Please contact support to switch.",
+          },
+          { status: 409 },
+        );
+      }
+      if (quote.kind === "upgrade") {
+        // The page was open while a day passed or a price changed.
+        if (expectedCharge !== undefined && expectedCharge !== quote.charge) {
+          return NextResponse.json(
+            {
+              error: "The amount to pay has changed. Check it and try again.",
+              code: "AMOUNT_CHANGED",
+            },
+            { status: 409 },
+          );
+        }
+        upfrontAmount = quote.charge;
+        startAt = quote.endsAt;
+      } else {
+        startAt = quote.startAt;
+      }
     }
 
     const keys = razorpayKeys();
@@ -172,6 +217,10 @@ export async function POST(req: Request) {
       razorpayPlanId,
       cycle,
       startAt,
+      upfront:
+        upfrontAmount === null
+          ? null
+          : { name: `Switch to Kora ${plan.name}`, amount: upfrontAmount },
       notes: {
         purpose,
         userId: user.id,
@@ -189,6 +238,7 @@ export async function POST(req: Request) {
         plan: planId,
         billingCycle: cycle,
         amount,
+        upfrontAmount,
         currency: "INR",
         startAt,
         status: "PENDING",
@@ -209,6 +259,7 @@ export async function POST(req: Request) {
       plan: planId,
       cycle,
       amount,
+      upfrontAmount,
       startAt: startAt?.toISOString() ?? null,
     });
   } catch (error) {

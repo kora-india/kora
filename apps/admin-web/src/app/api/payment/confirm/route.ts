@@ -5,7 +5,11 @@ import { prisma } from "@schoolos/db";
 import { createLogger } from "@schoolos/logger";
 import { z } from "zod";
 import { isValidSubscriptionSignature } from "@/lib/razorpay";
-import { applyAutopayOrder, cancelMandateQuietly } from "@/lib/autopay";
+import {
+  applyAutopayOrder,
+  autopayOrderSummary,
+  cancelMandateQuietly,
+} from "@/lib/autopay";
 import { invalidateCache, invalidateSuperAdminCache } from "@/lib/redis";
 import { logActivity } from "@/lib/activity";
 
@@ -121,7 +125,7 @@ export async function POST(req: Request) {
       schoolId,
       action: "subscription.autopay",
       module: "subscription",
-      summary: `Set up AutoPay for the ${order.plan} plan, ${order.billingCycle === "YEARLY" ? "yearly" : "monthly"}`,
+      summary: autopayOrderSummary(order),
       entityType: "SubscriptionOrder",
       entityId: order.id,
     });

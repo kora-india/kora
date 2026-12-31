@@ -392,6 +392,7 @@ describe("AutoPay", () => {
       trialEndsAt: null,
       currentPeriodStart: new Date(unix(start) * 1000),
       currentPeriodEnd: new Date(unix(end) * 1000),
+      paidAmount: 959000,
       mandateStatus: "active",
     });
 
@@ -487,5 +488,205 @@ describe("AutoPay", () => {
     ).toHaveLength(1);
     expect((await subscription()).mandateStatus).toBe("cancelled");
     expect((await cancel()).status).toBe(400);
+  });
+
+  describe("moving to a bigger plan in paid time", () => {
+    const DAY = 86_400_000;
+    /** A year of Basic, paid 100 days ago, on a mandate of its own. */
+    const paidBasicYear = async () => {
+      const old = `sub_${run}_basic_${++made}`;
+      const currentPeriodStart = new Date(Date.now() - 100 * DAY);
+      await prisma.subscription.update({
+        where: { schoolId },
+        data: {
+          plan: "BASIC",
+          status: "ACTIVE",
+          billingCycle: "YEARLY",
+          trialEndsAt: null,
+          currentPeriodStart,
+          currentPeriodEnd: new Date(currentPeriodStart.getTime() + 365 * DAY),
+          paidAmount: 959_000,
+          razorpaySubscriptionId: old,
+          mandateStatus: "active",
+        },
+      });
+      await prisma.school.update({
+        where: { id: schoolId },
+        data: { plan: "BASIC" },
+      });
+      signAs(adminId, schoolId);
+      return old;
+    };
+    const buy = (plan: string, cycle: string, extra = {}) =>
+      subscribe(json({ plan, cycle, purpose: "AUTOPAY", ...extra }));
+    const event = (name: string, id: string, status: string, extra = {}) =>
+      signedEvent({
+        event: name,
+        payload: {
+          subscription: { entity: { id, status, ...extra } },
+          payment: { entity: { id: `pay_up_${id}`, amount: 1_223_700 } },
+        },
+      });
+    // 265 of 365 days unused: ₹6,962 off ₹19,190.
+    const CHARGE = 1_919_000 - 696_200;
+
+    it("charges the price less the unused days, then a full year runs", async () => {
+      const old = await paidBasicYear();
+      const res = await buy("PRO", "YEARLY", { expectedCharge: CHARGE });
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.upfrontAmount).toBe(CHARGE);
+
+      const created = callsTo("/subscriptions")[0].body;
+      const yearOn = addMonths(new Date(), 12);
+      expect(created.addons).toEqual([
+        {
+          item: { name: "Switch to Kora Pro", amount: CHARGE, currency: "INR" },
+        },
+      ]);
+      expect(Math.abs(created.start_at - unix(yearOn))).toBeLessThan(60);
+      // The upfront charge is the first of the ten.
+      expect(created.total_count).toBe(9);
+      // Nothing changes until it is paid.
+      expect((await subscription()).plan).toBe("BASIC");
+
+      expect((await confirm(json(approval(body.subscriptionId)))).status).toBe(
+        200,
+      );
+      const after = await subscription();
+      expect(after).toMatchObject({
+        plan: "PRO",
+        billingCycle: "YEARLY",
+        status: "ACTIVE",
+        paidAmount: 1_919_000,
+        mandateStatus: "authenticated",
+        razorpaySubscriptionId: body.subscriptionId,
+      });
+      expect(
+        Math.abs(after.currentPeriodEnd!.getTime() - yearOn.getTime()),
+      ).toBeLessThan(60_000);
+      expect(callsTo(`/subscriptions/${old}/cancel`)).toHaveLength(1);
+      expect(
+        (
+          await prisma.activityLog.findFirstOrThrow({
+            where: { schoolId, action: "subscription.autopay" },
+            orderBy: { createdAt: "desc" },
+          })
+        ).summary,
+      ).toBe(
+        "Switched to the PRO plan, yearly: paid ₹12,228 after ₹6,962 off for unused time",
+      );
+
+      // If Razorpay also reports the payment as a charge, even twice, the
+      // period stays as it is.
+      await webhook(
+        event("subscription.charged", body.subscriptionId, "authenticated"),
+      );
+      await webhook(
+        event("subscription.charged", body.subscriptionId, "authenticated"),
+      );
+      expect((await subscription()).currentPeriodEnd).toEqual(
+        after.currentPeriodEnd,
+      );
+    });
+
+    it("refuses Pro monthly during the paid year, without calling Razorpay", async () => {
+      await paidBasicYear();
+      const res = await buy("PRO", "MONTHLY");
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(
+        /paid for until .* Choose Pro yearly/,
+      );
+      // Changing Basic to monthly first doesn't open it either.
+      const basic = await (await buy("BASIC", "MONTHLY")).json();
+      await confirm(json(approval(basic.subscriptionId)));
+      expect((await subscription()).billingCycle).toBe("MONTHLY");
+      calls = [];
+      expect((await buy("PRO", "MONTHLY")).status).toBe(409);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("stops if the amount shown is out of date, or what was paid isn't known", async () => {
+      await paidBasicYear();
+      const stale = await buy("PRO", "YEARLY", { expectedCharge: 960_000 });
+      expect(stale.status).toBe(409);
+      expect((await stale.json()).code).toBe("AMOUNT_CHANGED");
+
+      await prisma.subscription.update({
+        where: { schoolId },
+        data: { paidAmount: null },
+      });
+      const unknown = await buy("PRO", "YEARLY");
+      expect(unknown.status).toBe(409);
+      expect((await unknown.json()).error).toMatch(/contact support/);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("applies the payment on Razorpay's next try if saving it fails once", async () => {
+      await paidBasicYear();
+      const { subscriptionId } = await (await buy("PRO", "YEARLY")).json();
+      const approved = () =>
+        webhook(
+          event("subscription.authenticated", subscriptionId, "authenticated"),
+        );
+
+      await prisma.$executeRawUnsafe(
+        `CREATE FUNCTION billing_blip_${run}() RETURNS trigger AS $f$ BEGIN RAISE EXCEPTION 'blip'; END $f$ LANGUAGE plpgsql`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE TRIGGER billing_blip BEFORE UPDATE ON subscriptions FOR EACH ROW WHEN (OLD."schoolId" = '${schoolId}') EXECUTE FUNCTION billing_blip_${run}()`,
+      );
+      try {
+        expect((await approved()).status).toBe(500);
+      } finally {
+        await prisma.$executeRawUnsafe(
+          `DROP FUNCTION billing_blip_${run}() CASCADE`,
+        );
+      }
+      expect((await subscription()).plan).toBe("BASIC");
+
+      expect((await approved()).status).toBe(200);
+      expect(await subscription()).toMatchObject({
+        plan: "PRO",
+        paidAmount: 1_919_000,
+        razorpaySubscriptionId: subscriptionId,
+      });
+      // The page confirming afterwards is told it's done.
+      expect(
+        await (await confirm(json(approval(subscriptionId)))).json(),
+      ).toMatchObject({ success: true, alreadyApplied: true });
+    });
+
+    it("cancels an upgrade paid after its checkout was replaced", async () => {
+      await paidBasicYear();
+      const first = await (await buy("PRO", "YEARLY")).json();
+      await buy("PRO", "YEARLY");
+      calls = [];
+      const res = await webhook(
+        event(
+          "subscription.authenticated",
+          first.subscriptionId,
+          "authenticated",
+        ),
+      );
+      expect(await res.json()).toMatchObject({ outcome: "orphan-cancelled" });
+      expect(
+        callsTo(`/subscriptions/${first.subscriptionId}/cancel`),
+      ).toHaveLength(1);
+      expect((await subscription()).plan).toBe("BASIC");
+    });
+
+    it("records what each renewal cost", async () => {
+      const id = await paidBasicYear();
+      const { currentPeriodEnd } = await subscription();
+      await webhook(
+        event("subscription.charged", id, "active", {
+          current_start: unix(currentPeriodEnd!),
+          current_end: unix(addMonths(currentPeriodEnd!, 12)),
+        }),
+      );
+      // No order for this made-up mandate, so the payment itself is used.
+      expect((await subscription()).paidAmount).toBe(1_223_700);
+    });
   });
 });

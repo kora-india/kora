@@ -113,6 +113,9 @@ model Subscription {
   trialEndsAt            DateTime?
   currentPeriodStart     DateTime?
   currentPeriodEnd       DateTime?
+  /// What the current paid period is worth, in paise: its charge, plus any
+  /// credit carried into it. An upgrade takes the unused part off its price.
+  paidAmount             Int?
   cancelledAt            DateTime?
   cancelReason           String?
   /// The Razorpay subscription behind the school's AutoPay mandate.
@@ -132,30 +135,33 @@ model Subscription {
 /// to approve. Kept so the approval can be checked, and retried without a
 /// second mandate if creating the school fails.
 model SubscriptionOrder {
-  id           String           @id @default(cuid())
+  id            String           @id @default(cuid())
   /// The Razorpay subscription (sub_...).
-  orderId      String           @unique
-  userId       String
-  plan         SubscriptionPlan
-  billingCycle BillingCycle     @default(MONTHLY)
+  orderId       String           @unique
+  userId        String
+  plan          SubscriptionPlan
+  billingCycle  BillingCycle     @default(MONTHLY)
   /// One charge, in paise.
-  amount       Int
-  currency     String           @default("INR")
+  amount        Int
+  /// An upgrade: what approval charges, in paise, after the credit for unused
+  /// time. It pays for the time until startAt. null for everything else.
+  upfrontAmount Int?
+  currency      String           @default("INR")
   /// When AutoPay first charges; null means at once, on approval.
-  startAt      DateTime?
+  startAt       DateTime?
   /// PENDING (checkout opened), PAID (mandate approved, not yet used),
   /// COMPLETED (school created or AutoPay applied to it).
-  status       String           @default("PENDING")
-  /// The approval payment (₹5 and refunded, or the first charge).
-  paymentId    String?          @unique
+  status        String           @default("PENDING")
+  /// The approval payment (₹5 and refunded, the first charge or an upgrade).
+  paymentId     String?          @unique
   /// Setup: set once the school exists. AUTOPAY: the school it is for.
-  schoolId     String?
+  schoolId      String?
   /// SETUP (a new school's trial) or AUTOPAY (an existing school).
-  purpose      String           @default("SETUP")
+  purpose       String           @default("SETUP")
   /// Setup orders hold this subdomain for the payer until the school exists.
-  subdomain    String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  subdomain     String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
   @@index([userId])
   @@index([orderId])

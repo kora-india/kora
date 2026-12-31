@@ -24,6 +24,10 @@ type Order = {
   orderId: string;
   plan: PaidPlanId | string;
   billingCycle: BillingCycle;
+  /** One charge, in paise. */
+  amount: number;
+  /** An upgrade's charge at approval, in paise; null for everything else. */
+  upfrontAmount: number | null;
   startAt: Date | null;
   schoolId: string | null;
 };
@@ -31,8 +35,9 @@ type Order = {
 /**
  * Puts an approved AUTOPAY mandate on its school (inside the caller's
  * transaction). The plan changes at once. A mandate that starts later keeps
- * the school's trial or paid time; one charged at approval starts a paid
- * period now. Returns the mandate it replaces, for the caller to cancel.
+ * the school's trial or paid time; one charged at approval, in full or as an
+ * upgrade, starts a paid period now. Returns the mandate it replaces, for the
+ * caller to cancel.
  */
 export async function applyAutopayOrder(
   tx: Prisma.TransactionClient,
@@ -45,8 +50,12 @@ export async function applyAutopayOrder(
   const schoolId = order.schoolId;
   const current = await tx.subscription.findUnique({ where: { schoolId } });
   const chargedNow = order.startAt === null;
+  const upgraded = order.upfrontAmount !== null;
   const keepsTime =
-    !chargedNow && current !== null && current.status !== "CANCELLED";
+    !chargedNow &&
+    !upgraded &&
+    current !== null &&
+    current.status !== "CANCELLED";
 
   const data = {
     plan: order.plan,
@@ -66,12 +75,15 @@ export async function applyAutopayOrder(
             trialEndsAt: null,
             currentPeriodStart: now,
             currentPeriodEnd: addMonths(now, cycleMonths(order.billingCycle)),
+            paidAmount: order.amount,
           }
         : {
             status: "ACTIVE" as const,
             trialEndsAt: null,
             currentPeriodStart: now,
             currentPeriodEnd: order.startAt,
+            // Worth the full price: the charge plus the credit it used up.
+            ...(upgraded ? { paidAmount: order.amount } : {}),
           }),
   };
 
@@ -91,6 +103,14 @@ export async function applyAutopayOrder(
       replaced && replaced !== order.orderId ? replaced : null,
   };
 }
+
+const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
+
+/** How the activity log describes an approved mandate. */
+export const autopayOrderSummary = (order: Order) =>
+  order.upfrontAmount === null
+    ? `Set up AutoPay for the ${order.plan} plan, ${order.billingCycle === "YEARLY" ? "yearly" : "monthly"}`
+    : `Switched to the ${order.plan} plan, ${order.billingCycle === "YEARLY" ? "yearly" : "monthly"}: paid ${rupees(order.upfrontAmount)} after ${rupees(order.amount - order.upfrontAmount)} off for unused time`;
 
 /** Stops an old mandate's charges; a failure is logged, not thrown. */
 export async function cancelMandateQuietly(subscriptionId: string | null) {
@@ -151,16 +171,31 @@ export async function handleRazorpayEvent(
       order.status === "PENDING" &&
       ["authenticated", "active"].includes(entity.status)
     ) {
-      const claimed = await prisma.subscriptionOrder.updateMany({
-        where: { id: order.id, status: "PENDING" },
-        data: { status: "COMPLETED" },
+      // Claimed and applied together: if either fails, the order stays
+      // PENDING and Razorpay's next try applies it.
+      const applied = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.subscriptionOrder.updateMany({
+          where: { id: order.id, status: "PENDING" },
+          data: {
+            status: "COMPLETED",
+            paymentId: event.payload?.payment?.entity?.id,
+          },
+        });
+        return claimed.count > 0 ? applyAutopayOrder(tx, order, now) : null;
       });
-      if (claimed.count > 0) {
-        const { replacedSubscriptionId } = await prisma.$transaction((tx) =>
-          applyAutopayOrder(tx, order, now),
-        );
-        await cancelMandateQuietly(replacedSubscriptionId);
+      if (applied) {
+        await cancelMandateQuietly(applied.replacedSubscriptionId);
         logger.info({ orderId: order.orderId }, "AutoPay applied from webhook");
+        if (order.upfrontAmount !== null) {
+          await logActivity(SYSTEM_ACTOR, {
+            schoolId: order.schoolId!,
+            action: "subscription.autopay",
+            module: "subscription",
+            summary: autopayOrderSummary(order),
+            entityType: "SubscriptionOrder",
+            entityId: order.id,
+          });
+        }
       }
       subscription = await prisma.subscription.findUnique({
         where: { razorpaySubscriptionId: entity.id },
@@ -178,14 +213,19 @@ export async function handleRazorpayEvent(
   if (!subscription) {
     // One of our mandates that no school uses: setup was left unfinished,
     // or the school moved to another mandate. Stop it taking more money.
-    if (
-      ["subscription.activated", "subscription.charged"].includes(event.event)
-    ) {
+    const charged = ["subscription.activated", "subscription.charged"].includes(
+      event.event,
+    );
+    if (charged || event.event === "subscription.authenticated") {
       const order = await prisma.subscriptionOrder.findUnique({
         where: { orderId: entity.id },
-        select: { id: true },
+        select: { status: true, upfrontAmount: true },
       });
-      if (order) {
+      // An upgrade is charged at approval; its checkout was dropped for a
+      // newer one just before the payment went through.
+      const paidLate =
+        order?.status === "CANCELLED" && order.upfrontAmount !== null;
+      if (order && (charged || paidLate)) {
         await cancelMandateQuietly(entity.id);
         logger.error(
           {
@@ -203,7 +243,25 @@ export async function handleRazorpayEvent(
   const { schoolId } = subscription;
   const status = entity.status;
 
-  if (event.event === "subscription.charged") {
+  const order =
+    event.event === "subscription.charged"
+      ? await prisma.subscriptionOrder.findUnique({
+          where: { orderId: entity.id },
+          select: { amount: true, upfrontAmount: true },
+        })
+      : null;
+
+  if (
+    event.event === "subscription.charged" &&
+    order?.upfrontAmount != null &&
+    !entity.current_end
+  ) {
+    // An upgrade's payment at approval. Its period is already on the school.
+    await prisma.subscription.update({
+      where: { schoolId },
+      data: { mandateStatus: status || "authenticated" },
+    });
+  } else if (event.event === "subscription.charged") {
     const start = fromUnix(entity.current_start) ?? now;
     const end =
       fromUnix(entity.current_end) ??
@@ -222,6 +280,8 @@ export async function handleRazorpayEvent(
               trialEndsAt: null,
               currentPeriodStart: start,
               currentPeriodEnd: end,
+              paidAmount:
+                order?.amount ?? event.payload?.payment?.entity?.amount ?? null,
               cancelledAt: null,
               cancelReason: null,
             }

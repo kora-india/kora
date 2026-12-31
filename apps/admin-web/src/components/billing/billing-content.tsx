@@ -22,6 +22,7 @@ import {
   type PlanDefinition,
 } from "@/lib/plans";
 import { hasLiveMandate, isMandateFailing } from "@/lib/mandate";
+import { quoteSwitch, type SwitchQuote } from "@/lib/plan-switch";
 import {
   CycleToggle,
   PlanBadge,
@@ -42,7 +43,10 @@ interface BillingStatus {
   /** null when the plan has no end date. */
   daysRemaining: number | null;
   trialEndsAt: string | null;
+  periodStart: string | null;
   periodEnd: string | null;
+  /** What the current paid period is worth, in paise; null if not known. */
+  paidAmount: number | null;
 }
 
 interface Props {
@@ -63,6 +67,8 @@ const formatDate = (iso: string | null) =>
         year: "numeric",
       })
     : null;
+
+const fromPaise = (paise: number) => formatInr(paise / 100);
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -158,16 +164,64 @@ export function BillingContent({
     return () => script.remove();
   }, []);
 
-  const turnOnAutopay = async (plan: PlanDefinition) => {
+  const currentPlan = getPlan(plans, status.plan);
+  const quoteFor = (plan: PlanDefinition) =>
+    quoteSwitch(
+      plans,
+      {
+        plan: status.plan,
+        status: status.isTrial ? "TRIAL" : "ACTIVE",
+        trialEndsAt: status.trialEndsAt,
+        currentPeriodStart: status.periodStart,
+        currentPeriodEnd: status.periodEnd,
+        paidAmount: status.paidAmount,
+      },
+      plan.id,
+      cycle,
+    );
+
+  const turnOnAutopay = async (plan: PlanDefinition, quote: SwitchQuote) => {
+    if (quote.kind === "upgrade") {
+      const ok = await confirm({
+        title: `Switch to ${plan.name}?`,
+        description: `${plan.name} starts as soon as you pay. AutoPay then charges ${fromPaise(quote.price)} every ${cycleUnit(cycle)}.`,
+        details: [
+          {
+            label: `${plan.name}, 1 ${cycleUnit(cycle)}`,
+            value: fromPaise(quote.price),
+          },
+          {
+            label: `Unused ${currentPlan.name} (${plural(quote.unusedDays, "day")})`,
+            value: `−${fromPaise(quote.credit)}`,
+          },
+          { label: "Pay now", value: fromPaise(quote.charge) },
+          {
+            label: "Next charge",
+            value: formatDate(quote.endsAt.toISOString())!,
+          },
+        ],
+        confirmLabel: `Pay ${fromPaise(quote.charge)}`,
+        variant: "default",
+      });
+      if (!ok) return;
+    }
     setBusyPlan(plan.id);
     try {
       const res = await fetch("/api/payment/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: plan.id, cycle, purpose: "AUTOPAY" }),
+        body: JSON.stringify({
+          plan: plan.id,
+          cycle,
+          purpose: "AUTOPAY",
+          ...(quote.kind === "upgrade" ? { expectedCharge: quote.charge } : {}),
+        }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Couldn't start AutoPay");
+      if (!res.ok) {
+        if (data.code === "AMOUNT_CHANGED") router.refresh();
+        throw new Error(data.error || "Couldn't start AutoPay");
+      }
 
       const Razorpay = (window as any).Razorpay;
       if (!Razorpay) {
@@ -195,7 +249,11 @@ export function BillingContent({
             if (!confirmRes.ok) {
               throw new Error(confirmed.error || "We couldn't confirm AutoPay");
             }
-            toast.success(`AutoPay is on for the ${plan.name} plan`);
+            toast.success(
+              quote.kind === "upgrade"
+                ? `You're on the ${plan.name} plan`
+                : `AutoPay is on for the ${plan.name} plan`,
+            );
             if (status.isExpired) window.location.href = "/dashboard";
             else {
               setBusyPlan(null);
@@ -314,9 +372,11 @@ export function BillingContent({
                 {autopay ? "Change plan" : "Choose a plan"}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                {deferredTo
-                  ? `The new plan starts now; AutoPay first charges on ${formatDate(deferredTo)}.`
-                  : "AutoPay takes the first charge as soon as you approve it."}
+                {!deferredTo
+                  ? "AutoPay takes the first charge as soon as you approve it."
+                  : status.isTrial
+                    ? `The new plan starts now; AutoPay first charges on ${formatDate(deferredTo)}.`
+                    : `A bigger plan costs its price less the days you haven't used. Any other change first charges on ${formatDate(deferredTo)}.`}
               </p>
             </div>
             <CycleToggle plans={plans} cycle={cycle} onChange={setCycle} />
@@ -333,17 +393,29 @@ export function BillingContent({
               const highlighted =
                 open &&
                 (suggestedPlan ? suggestedPlan === plan.id : plan.popular);
+              const quote = quoteFor(plan);
+              // Monthly has to wait, or support has to sort it out.
+              const blocked =
+                open &&
+                !isCurrent &&
+                (quote.kind === "yearly-only" || quote.kind === "unknown");
               const label = !open
                 ? "Coming soon"
                 : isCurrent
                   ? "Your plan"
                   : busyPlan === plan.id
                     ? "Opening AutoPay…"
-                    : autopay
-                      ? `Switch to ${plan.name}`
-                      : deferredTo
-                        ? `Turn on AutoPay`
-                        : `Pay ${formatPlanPrice(plan, cycle)} & turn on AutoPay`;
+                    : quote.kind === "yearly-only"
+                      ? "Yearly only for now"
+                      : quote.kind === "unknown"
+                        ? "Contact support to switch"
+                        : quote.kind === "upgrade"
+                          ? `Pay ${fromPaise(quote.charge)} & switch to ${plan.name}`
+                          : autopay
+                            ? `Switch to ${plan.name}`
+                            : deferredTo
+                              ? `Turn on AutoPay`
+                              : `Pay ${formatPlanPrice(plan, cycle)} & turn on AutoPay`;
               return (
                 <div
                   key={plan.id}
@@ -375,6 +447,27 @@ export function BillingContent({
                     <div className="mt-5 flex-1">
                       <PlanFeatures features={plan.features} />
                     </div>
+                    {open && !isCurrent && quote.kind === "upgrade" && (
+                      <p className="mt-4 text-sm">
+                        {fromPaise(quote.price)} less {fromPaise(quote.credit)}{" "}
+                        for {plural(quote.unusedDays, "unused day")} of{" "}
+                        {currentPlan.name}. A full {cycleUnit(cycle)} of{" "}
+                        {plan.name} starts today.
+                      </p>
+                    )}
+                    {blocked && quote.kind === "yearly-only" && (
+                      <p className="mt-4 text-sm">
+                        {currentPlan.name} is paid for until{" "}
+                        {formatDate(quote.until.toISOString())}. Choose yearly
+                        to switch now, or pay monthly after that.
+                      </p>
+                    )}
+                    {blocked && quote.kind === "unknown" && (
+                      <p className="mt-4 text-sm">
+                        We can&apos;t see what was paid for {currentPlan.name},
+                        so support has to make this switch.
+                      </p>
+                    )}
                     {open && !fitsUpiAutopay(plan, cycle) && (
                       <p className="mt-4 text-xs text-muted-foreground">
                         Over {formatInr(UPI_AUTOPAY_MAX_INR)}, so AutoPay runs
@@ -388,10 +481,11 @@ export function BillingContent({
                       !canPay ||
                       !open ||
                       isCurrent ||
+                      blocked ||
                       busyPlan !== null ||
                       turningOff
                     }
-                    onClick={() => turnOnAutopay(plan)}
+                    onClick={() => turnOnAutopay(plan, quote)}
                     className={cn(
                       "mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed",
                       highlighted && !isCurrent
