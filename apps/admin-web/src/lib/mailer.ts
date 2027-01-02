@@ -149,7 +149,7 @@ export function appUrl() {
 }
 
 /** Names come from forms, so they're escaped before going into an email. */
-function escapeHtml(text: string) {
+export function escapeHtml(text: string) {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

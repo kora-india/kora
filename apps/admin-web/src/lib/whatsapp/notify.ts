@@ -234,7 +234,9 @@ export async function dailyMessagesForSchool(
  * (including receipts whose quick send didn't happen).
  */
 export async function runDailyWhatsApp(now = new Date()) {
-  if (!whatsappConfig()) return { queued: 0, sent: 0, failed: 0, skipped: 0 };
+  if (!whatsappConfig()) {
+    return { queued: 0, sent: 0, failed: 0, skipped: 0, deferred: 0 };
+  }
 
   // A send that died between claiming and finishing is left as SENDING.
   // After an hour, call it failed rather than risk sending it twice.
@@ -244,6 +246,16 @@ export async function runDailyWhatsApp(now = new Date()) {
       updatedAt: { lt: new Date(now.getTime() - 60 * 60 * 1000) },
     },
     data: { status: "FAILED", error: "Sending was interrupted; not retried" },
+  });
+
+  // A receipt or reminder that has waited 3 days (over the daily limit, or
+  // on hold for a payment problem) is out of date; don't send it late.
+  await prisma.whatsAppMessage.updateMany({
+    where: {
+      status: "QUEUED",
+      createdAt: { lt: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000) },
+    },
+    data: { status: "FAILED", error: "Not sent within 3 days; too late now" },
   });
 
   const schools = await prisma.school.findMany({

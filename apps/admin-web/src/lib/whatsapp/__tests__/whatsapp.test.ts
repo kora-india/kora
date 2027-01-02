@@ -12,7 +12,10 @@ import {
 } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+}));
 
 import { prisma, purgeSchool } from "@schoolos/db";
 import { auth } from "@schoolos/auth";
@@ -24,10 +27,19 @@ import {
   GET as webhookGet,
   POST as webhookPost,
 } from "@/app/api/whatsapp/webhook/route";
-import { sendTemplate, whatsappConfig } from "../client";
+import * as Sentry from "@sentry/nextjs";
+import {
+  classifyFailure,
+  dailyRecipientLimit,
+  parseMessagingTier,
+  resetDailyLimitCache,
+  sendTemplate,
+  whatsappConfig,
+} from "../client";
 import { dailyMessagesForSchool, runDailyWhatsApp } from "../notify";
 import { queueMessages, sendQueued } from "../outbox";
 import { loadWhatsAppOverview } from "../overview";
+import { REPLIES } from "../webhook";
 import { formatWhatsAppNumber, toWhatsAppNumber } from "../phone";
 import {
   WHATSAPP_TEMPLATES,
@@ -52,6 +64,8 @@ const okResponse = () =>
     },
   );
 let metaResponse: () => Response = okResponse;
+/** What Meta says the number's daily limit is. */
+let metaTier = "TIER_250";
 
 function useFakeMeta() {
   vi.stubGlobal(
@@ -60,6 +74,13 @@ function useFakeMeta() {
       const url = String(input);
       if (!url.startsWith("https://graph.facebook.com/")) {
         return realFetch(input, init);
+      }
+      if (!init?.method || init.method === "GET") {
+        return new Response(
+          JSON.stringify({
+            whatsapp_business_manager_messaging_limit: metaTier,
+          }),
+        );
       }
       metaCalls.push({ url, body: JSON.parse(String(init?.body)) });
       return metaResponse();
@@ -241,15 +262,57 @@ describe("the Cloud API client", () => {
     expect(await sendTemplate(config, msg)).toEqual({
       ok: false,
       error: "Template name does not exist (code 132001)",
-      retryable: false,
+      code: 132001,
+      failure: "template",
     });
 
     metaResponse = () => new Response("oops", { status: 503 });
     expect(await sendTemplate(config, msg)).toMatchObject({
       ok: false,
-      retryable: true,
+      failure: "retry",
     });
     metaResponse = okResponse;
+  });
+
+  it("reads Meta's error codes", () => {
+    // Busy or briefly down: try again.
+    expect(classifyFailure(400, 130429)).toBe("retry");
+    expect(classifyFailure(400, 131056)).toBe("retry");
+    expect(classifyFailure(503)).toBe("retry");
+    // The whole account can't send.
+    expect(classifyFailure(400, 131042)).toBe("account");
+    expect(classifyFailure(401, 190)).toBe("account");
+    expect(classifyFailure(400, 131048)).toBe("account");
+    expect(classifyFailure(403)).toBe("account");
+    // The template is broken.
+    expect(classifyFailure(400, 132015)).toBe("template");
+    // Just this parent or this message.
+    expect(classifyFailure(400, 131026)).toBe("message");
+    expect(classifyFailure(400, 100)).toBe("message");
+  });
+
+  it("knows the number's daily limit", async () => {
+    connectWhatsApp();
+    expect(parseMessagingTier("TIER_250")).toBe(250);
+    expect(parseMessagingTier("TIER_2K")).toBe(2000);
+    expect(parseMessagingTier("TIER_100K")).toBe(100_000);
+    expect(parseMessagingTier("TIER_UNLIMITED")).toBe(Infinity);
+    expect(parseMessagingTier("nonsense")).toBeNull();
+
+    resetDailyLimitCache();
+    metaTier = "TIER_2K";
+    expect(await dailyRecipientLimit(whatsappConfig()!)).toBe(2000);
+    metaTier = "TIER_10K"; // cached for an hour
+    expect(await dailyRecipientLimit(whatsappConfig()!)).toBe(2000);
+    vi.stubEnv("WHATSAPP_DAILY_LIMIT", "40");
+    expect(await dailyRecipientLimit(whatsappConfig()!)).toBe(40);
+    vi.stubEnv("WHATSAPP_DAILY_LIMIT", "");
+
+    resetDailyLimitCache();
+    metaTier = "garbled";
+    expect(await dailyRecipientLimit(whatsappConfig()!)).toBe(250);
+    metaTier = "TIER_250";
+    resetDailyLimitCache();
   });
 });
 
@@ -569,6 +632,7 @@ describe("messages to parents", () => {
       sent: 0,
       failed: 0,
       skipped: 0,
+      deferred: 0,
     });
     expect(metaCalls).toHaveLength(0);
   });
@@ -679,6 +743,96 @@ describe("messages to parents", () => {
     metaResponse = okResponse;
   });
 
+  it("holds everything when Meta refuses the account, and tells the owner", async () => {
+    const queued = await queueMessages(
+      ["98765 22221", "98765 22222"].map((phone, n) => ({
+        schoolId,
+        kind: "ABSENT" as const,
+        phone,
+        dedupeKey: `test:hold:${n}`,
+        params: ["Sunrise Public School", `Child ${n}`, "3 Jul 2026"],
+      })),
+    );
+    metaResponse = () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            message: "Business eligibility payment issue",
+            code: 131042,
+          },
+        }),
+        { status: 400 },
+      );
+    const held = await sendQueued({ ids: queued });
+    expect(held).toMatchObject({ sent: 0, failed: 0, deferred: 2 });
+    expect(held.held).toContain("code 131042");
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      expect.stringContaining("131042"),
+      "error",
+    );
+    for (const id of queued) {
+      expect(
+        await prisma.whatsAppMessage.findUniqueOrThrow({ where: { id } }),
+      ).toMatchObject({
+        status: "QUEUED",
+        attempts: 0, // a hold doesn't use up a try
+        error: "On hold: Business eligibility payment issue (code 131042)",
+      });
+    }
+
+    // Once the payment is sorted, they go out.
+    metaResponse = okResponse;
+    expect(await sendQueued({ ids: queued })).toMatchObject({ sent: 2 });
+  });
+
+  it("stays within Meta's daily limit; the rest waits", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    // Rahul's parent was messaged today.
+    await prisma.whatsAppMessage.updateMany({
+      where: { schoolId, dedupeKey: "test:retry" },
+      data: { sentAt: new Date(), status: "SENT" },
+    });
+    const alreadyToday = await prisma.whatsAppMessage.findMany({
+      where: {
+        status: { in: ["SENDING", "SENT", "DELIVERED", "READ"] },
+        createdAt: { gte: new Date(Date.now() - 4 * DAY) },
+        OR: [
+          { sentAt: { gte: new Date(Date.now() - DAY) } },
+          { status: "SENDING" },
+        ],
+      },
+      select: { toPhone: true },
+      distinct: ["toPhone"],
+    });
+    // Room for exactly one new parent today.
+    vi.stubEnv("WHATSAPP_DAILY_LIMIT", String(alreadyToday.length + 1));
+
+    const [first, second, again] = await queueMessages(
+      [
+        ["98765 33331", "a"],
+        ["98765 33332", "b"],
+        // Rahul's parent was messaged today: costs no new slot.
+        ["98765 11111", "c"],
+      ].map(([phone, key]) => ({
+        schoolId,
+        kind: "ABSENT" as const,
+        phone,
+        dedupeKey: `test:limit:${key}`,
+        params: ["Sunrise Public School", "A child", "4 Jul 2026"],
+      })),
+    );
+
+    const res = await sendQueued({ ids: [first, second, again] });
+    expect(res).toMatchObject({ sent: 2, deferred: 1 });
+    const status = async (id: string) =>
+      (await prisma.whatsAppMessage.findUniqueOrThrow({ where: { id } }))
+        .status;
+    expect(await status(first)).toBe("SENT");
+    expect(await status(again)).toBe("SENT");
+    expect(await status(second)).toBe("QUEUED");
+    vi.stubEnv("WHATSAPP_DAILY_LIMIT", "");
+  });
+
   describe("the webhook", () => {
     const secret = "test-app-secret";
     const post = (payload: unknown, sign = true) => {
@@ -782,6 +936,10 @@ describe("messages to parents", () => {
       expect(
         await prisma.whatsAppOptOut.count({ where: { phone: "919876543210" } }),
       ).toBe(1);
+      expect(metaCalls.map((c) => [c.body.to, c.body.text?.body])).toEqual([
+        ["919876543210", REPLIES.stopped],
+      ]);
+      metaCalls.length = 0;
 
       const [id] = await queueMessages([
         {
@@ -805,6 +963,33 @@ describe("messages to parents", () => {
       await post(reply("919876543210", "START"));
       expect(
         await prisma.whatsAppOptOut.count({ where: { phone: "919876543210" } }),
+      ).toBe(0);
+      expect(metaCalls.at(-1)?.body.text?.body).toBe(REPLIES.started);
+    });
+
+    it("tells a parent once a day that replies aren't read", async () => {
+      // Rahul's parent, who got a message from Sunrise earlier.
+      await prisma.school.update({
+        where: { id: schoolId },
+        data: { phone: "98765 00000" },
+      });
+      await post(reply("919876511111", "When is the exam?"));
+      expect(metaCalls).toHaveLength(1);
+      expect(metaCalls[0].body).toMatchObject({
+        to: "919876511111",
+        type: "text",
+        text: {
+          body: REPLIES.unread("Sunrise Public School", "+91 98765 00000"),
+        },
+      });
+
+      await post(reply("919876511111", "Hello?"));
+      const react = reply("919876511111", "");
+      react.entry[0].changes[0].value.messages[0].type = "reaction";
+      await post(react);
+      expect(metaCalls).toHaveLength(1);
+      expect(
+        await prisma.whatsAppOptOut.count({ where: { phone: "919876511111" } }),
       ).toBe(0);
     });
   });

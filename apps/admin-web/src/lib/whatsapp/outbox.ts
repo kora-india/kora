@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { prisma, type WhatsAppKind } from "@schoolos/db";
 import { createLogger } from "@schoolos/logger";
-import { sendTemplate, whatsappConfig } from "./client";
+import { alertWhatsAppProblem } from "./alerts";
+import { dailyRecipientLimit, sendTemplate, whatsappConfig } from "./client";
 import { toWhatsAppNumber } from "./phone";
 import { WHATSAPP_TEMPLATES, cleanParam } from "./templates";
 
@@ -11,6 +12,7 @@ const logger = createLogger("whatsapp");
 export const MAX_ATTEMPTS = 3;
 /** Messages sent at the same time. Meta allows far more; this is gentle. */
 const CONCURRENCY = 8;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface OutgoingMessage {
   schoolId: string;
@@ -76,16 +78,32 @@ export async function queueMessages(
   return ids;
 }
 
+export interface SendSummary {
+  sent: number;
+  failed: number;
+  skipped: number;
+  /** Left queued for later: over Meta's daily limit, or on hold. */
+  deferred: number;
+  /** Why sending stopped, when Meta refused for the whole account or a template. */
+  held?: string;
+}
+
 /**
  * Sends queued messages: the given ones, or the oldest waiting ones. Each is
  * claimed first (QUEUED → SENDING), so two senders never send the same
  * message. Stops starting new sends after `budgetMs`; whatever is left stays
  * queued for the next run.
+ *
+ * Stays within Meta's limit on how many different people the number may
+ * message in 24 hours; the rest waits for the next run. If Meta refuses for
+ * a reason that would fail every message (payment, token, a paused
+ * template), the message goes back in the queue without using up a try,
+ * sending stops, and the platform owner is told.
  */
 export async function sendQueued(
   options: { ids?: string[]; limit?: number; budgetMs?: number } = {},
-): Promise<{ sent: number; failed: number; skipped: number }> {
-  const result = { sent: 0, failed: 0, skipped: 0 };
+): Promise<SendSummary> {
+  const result: SendSummary = { sent: 0, failed: 0, skipped: 0, deferred: 0 };
   const config = whatsappConfig();
   if (!config) return result;
   const deadline = Date.now() + (options.budgetMs ?? 45_000);
@@ -117,7 +135,55 @@ export async function sendQueued(
     ).map((o) => o.phone),
   );
 
+  // Meta counts different people messaged in the last 24 hours. Someone
+  // already messaged today costs nothing extra; a new person takes a slot.
+  const limit = await dailyRecipientLimit(config);
+  const now = Date.now();
+  const messagedToday = new Set(
+    (
+      await prisma.whatsAppMessage.findMany({
+        where: {
+          status: { in: ["SENDING", "SENT", "DELIVERED", "READ"] },
+          // Bounds the scan; nothing older than that is still being sent.
+          createdAt: { gte: new Date(now - 4 * DAY_MS) },
+          OR: [
+            { sentAt: { gte: new Date(now - DAY_MS) } },
+            { status: "SENDING" },
+          ],
+        },
+        select: { toPhone: true },
+        distinct: ["toPhone"],
+      })
+    ).map((m) => m.toPhone),
+  );
+  const planned: typeof rows = [];
+  for (const row of rows) {
+    if (optedOut.has(row.toPhone) || messagedToday.has(row.toPhone)) {
+      planned.push(row);
+    } else if (messagedToday.size < limit) {
+      messagedToday.add(row.toPhone);
+      planned.push(row);
+    } else {
+      result.deferred++;
+    }
+  }
+  if (result.deferred > 0) {
+    logger.info(
+      { limit, deferred: result.deferred },
+      "WhatsApp daily limit reached; the rest waits for the next run",
+    );
+  }
+
+  let heldForAccount: string | null = null;
+  const heldTemplates = new Map<string, string>();
+  let heldCount = 0;
+
   const sendOne = async (row: (typeof rows)[number]) => {
+    if (heldForAccount || heldTemplates.has(row.template)) {
+      result.deferred++;
+      heldCount++;
+      return;
+    }
     const claimed = await prisma.whatsAppMessage.updateMany({
       where: { id: row.id, status: "QUEUED" },
       data: { status: "SENDING", attempts: { increment: 1 } },
@@ -151,7 +217,25 @@ export async function sendQueued(
       result.sent++;
       return;
     }
-    const retry = res.retryable && row.attempts + 1 < MAX_ATTEMPTS;
+
+    if (res.failure === "account" || res.failure === "template") {
+      // Not this message's fault: put it back without using up a try.
+      await prisma.whatsAppMessage.update({
+        where: { id: row.id },
+        data: {
+          status: "QUEUED",
+          attempts: { decrement: 1 },
+          error: `On hold: ${res.error}`.slice(0, 500),
+        },
+      });
+      if (res.failure === "account") heldForAccount ??= res.error;
+      else heldTemplates.set(row.template, res.error);
+      result.deferred++;
+      heldCount++;
+      return;
+    }
+
+    const retry = res.failure === "retry" && row.attempts + 1 < MAX_ATTEMPTS;
     await prisma.whatsAppMessage.update({
       where: { id: row.id },
       data: {
@@ -166,9 +250,26 @@ export async function sendQueued(
     );
   };
 
-  for (let i = 0; i < rows.length; i += CONCURRENCY) {
-    if (Date.now() > deadline) break;
-    await Promise.all(rows.slice(i, i + CONCURRENCY).map(sendOne));
+  let i = 0;
+  for (; i < planned.length; i += CONCURRENCY) {
+    if (Date.now() > deadline || heldForAccount) break;
+    await Promise.all(planned.slice(i, i + CONCURRENCY).map(sendOne));
+  }
+  if (heldForAccount) {
+    // Whatever wasn't started waits too.
+    const left = Math.max(0, planned.length - i);
+    result.deferred += left;
+    heldCount += left;
+  }
+
+  const problem =
+    heldForAccount ??
+    (heldTemplates.size > 0
+      ? [...heldTemplates].map(([t, e]) => `${t}: ${e}`).join("; ")
+      : null);
+  if (problem) {
+    result.held = problem;
+    await alertWhatsAppProblem(problem, heldCount);
   }
   return result;
 }

@@ -88,7 +88,16 @@ vi.mock("@/lib/redis", () => ({
   invalidateDashboardCache: vi.fn().mockResolvedValue(undefined),
   invalidateTransportCache: vi.fn().mockResolvedValue(undefined),
   invalidateSuperAdminCache: vi.fn().mockResolvedValue(undefined),
+  // Behaves like the real one without Redis: first claim wins until it expires.
+  claimOnce: vi.fn(async (key: string, ttlSeconds: number) => {
+    const now = Date.now();
+    const until = claimedKeys.get(key);
+    if (until && until > now) return false;
+    claimedKeys.set(key, now + ttlSeconds * 1000);
+    return true;
+  }),
 }));
+const claimedKeys = new Map<string, number>();
 
 // Mock Ratelimiting: every limiter allows every request.
 vi.mock("@/lib/ratelimit", () => {

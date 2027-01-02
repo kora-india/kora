@@ -46,6 +46,7 @@ cp .env.example .env
 | `WHATSAPP_PHONE_NUMBER_ID` | –        | The sending number's Phone number ID (WhatsApp Manager → API setup), not the phone number itself                               |
 | `WHATSAPP_APP_SECRET`      | –        | The Meta app's secret (App settings → Basic). Checks that delivery updates really come from Meta                               |
 | `WHATSAPP_VERIFY_TOKEN`    | –        | Any random string; type the same one in the app's webhook settings                                                             |
+| `WHATSAPP_DAILY_LIMIT`     | –        | Optional cap on different parents messaged in 24 hours. Unset: Kora asks Meta for the number's limit (250 for a new number)    |
 
 Sessions live in Redis for 7 days. A session Redis vouches for re-reads the user and school from the database every 30 minutes, to catch changes made outside the app (scripts, edits by hand); everything done in the app ends sessions at once. If Redis is unreachable, sign-in still works and the database is checked every 2 minutes instead.
 
@@ -183,9 +184,16 @@ Parents get fee receipts, fee reminders and absence alerts from one Kora WhatsAp
 2. Submit the four templates in [docs/whatsapp-templates.md](docs/whatsapp-templates.md), with exactly those names, in the **Utility** category and language **English**. Messages only go out once Meta approves them.
 3. Set the four `WHATSAPP_*` variables above and redeploy.
 4. **Webhook:** WhatsApp → Configuration → Edit. Callback URL `https://www.koraschools.in/api/whatsapp/webhook`, verify token = `WHATSAPP_VERIFY_TOKEN`. Then subscribe to the **messages** field. This brings in delivery ticks and STOP replies.
+   **Then link the WhatsApp account to the app**, or Meta sends the events only to its own test tool and every message stays at "Sent". Check with `GET https://graph.facebook.com/v23.0/<WABA_ID>/subscribed_apps`, and if your app isn't listed, `POST` to the same URL with the system-user token. Every new WhatsApp account (such as the one for a real number) needs this once.
 5. For production, a System User token (Business Settings → Users → System users) with `whatsapp_business_messaging`, because the dashboard's temporary token expires in a day.
 
 Receipts go out a moment after a payment is recorded. The daily job (`/api/cron/whatsapp`, 11 AM India time) sends due reminders (3 days before the due date), overdue reminders (3 and 10 days after) and that day's absence alerts, and retries anything still waiting. A parent who replies STOP gets nothing more from any school until they reply START.
+
+**Limits, holds and replies**
+
+- **Daily limit.** Meta limits how many different people a number may message in 24 hours: 250 for a new number, raised automatically as messages go out without complaints. Kora asks Meta for the current limit every hour and leaves anything over it queued for the next run.
+- **Holds.** When Meta refuses for a reason that would fail every message (payment problem 131042, expired token 190, locked account, too many blocks 131048, a paused or missing template), the message goes back in the queue without using up a try and sending stops. Kora logs it to Sentry and emails `SUPER_ADMIN_EMAIL`, at most every 6 hours per problem. Messages still waiting after 3 days are dropped as out of date.
+- **Replies.** A parent who replies STOP or START gets a confirmation. Any other reply gets one message a day saying the number isn't read, naming the school (and its phone, if set in the school profile). Replies within 24 hours of the parent's message are free.
 
 ---
 

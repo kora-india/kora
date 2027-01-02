@@ -274,3 +274,34 @@ export async function invalidateSuperAdminCache() {
     invalidateCache("cache:superadmin:analytics"),
   ]);
 }
+
+/**
+ * True the first time a key is claimed within `ttlSeconds`, false after
+ * that, across server instances when Redis is configured. For "at most once
+ * a day" jobs such as auto-replies and alerts. If Redis can't be reached it
+ * answers true: sending twice beats never sending.
+ */
+export async function claimOnce(
+  key: string,
+  ttlSeconds: number,
+): Promise<boolean> {
+  if (!isRedisConfigured) {
+    const now = Date.now();
+    const entry = memoryCache.get(`once:${key}`);
+    if (entry && now < entry.expiresAt) return false;
+    memoryCache.set(`once:${key}`, {
+      data: "1",
+      expiresAt: now + ttlSeconds * 1000,
+    });
+    return true;
+  }
+  try {
+    return (
+      (await redis.set(`once:${key}`, "1", { nx: true, ex: ttlSeconds })) ===
+      "OK"
+    );
+  } catch (e) {
+    redisLogger.warn({ err: e, key }, "claimOnce couldn't reach Redis");
+    return true;
+  }
+}
