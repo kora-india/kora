@@ -63,6 +63,8 @@ const nextConfig = {
   outputFileTracingIncludes: {
     "**": [
       "../../node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/*.node",
+      // The receipt PDF's fonts, read from disk when a receipt is sent.
+      "./src/lib/receipts/fonts/*.ttf",
     ],
   },
 

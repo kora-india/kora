@@ -42,13 +42,22 @@ import { loadWhatsAppOverview } from "../overview";
 import { REPLIES } from "../webhook";
 import { formatWhatsAppNumber, toWhatsAppNumber } from "../phone";
 import {
+  ALL_WHATSAPP_TEMPLATES,
+  SAMPLE_SCHOOL,
   WHATSAPP_TEMPLATES,
   cleanParam,
+  fallbackParams,
   formatMessageDate,
   formatRupees,
   paramCount,
   renderTemplate,
 } from "../templates";
+import {
+  receiptPdfFileName,
+  renderReceiptPdf,
+} from "@/lib/receipts/receipt-pdf";
+import type { FeeReceiptData } from "@/lib/actions/fee-allocator";
+import { PDFDocument } from "pdf-lib";
 
 const realFetch = globalThis.fetch;
 /** Meta's API, faked: every send succeeds with a fresh id. */
@@ -63,7 +72,11 @@ const okResponse = () =>
       status: 200,
     },
   );
-let metaResponse: () => Response = okResponse;
+/** Meta's answer to a send; gets the message that was sent. */
+let metaResponse: (body: any) => Response = okResponse;
+/** Files uploaded to Meta (receipt PDFs). */
+const mediaUploads: { filename: string; type: string; bytes: Uint8Array }[] =
+  [];
 /** What Meta says the number's daily limit is. */
 let metaTier = "TIER_250";
 
@@ -82,8 +95,20 @@ function useFakeMeta() {
           }),
         );
       }
-      metaCalls.push({ url, body: JSON.parse(String(init?.body)) });
-      return metaResponse();
+      if (url.endsWith("/media")) {
+        const file = (init?.body as FormData).get("file") as File;
+        mediaUploads.push({
+          filename: file.name,
+          type: file.type,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        });
+        return new Response(
+          JSON.stringify({ id: `media.${runId}.${mediaUploads.length}` }),
+        );
+      }
+      const body = JSON.parse(String(init?.body));
+      metaCalls.push({ url, body });
+      return metaResponse(body);
     }),
   );
 }
@@ -133,12 +158,13 @@ describe("phone numbers", () => {
 });
 
 describe("templates", () => {
-  for (const t of Object.values(WHATSAPP_TEMPLATES)) {
+  for (const t of ALL_WHATSAPP_TEMPLATES) {
     it(`${t.name} follows Meta's rules`, () => {
       // A variable can't start or end the body; Meta rejects the template.
       expect(t.body.trimStart().startsWith("{{")).toBe(false);
       expect(t.body.trimEnd().endsWith("}}")).toBe(false);
-      expect(t.body).not.toMatch(/[\n\t]/);
+      // New lines are fine in the body, but no tabs or runs of blank lines.
+      expect(t.body).not.toMatch(/\t|\n{3,}/);
       expect(t.body.length).toBeLessThanOrEqual(1024);
       expect(t.footer.length).toBeLessThanOrEqual(60);
       expect(t.name).toMatch(/^[a-z0-9_]+$/);
@@ -146,8 +172,17 @@ describe("templates", () => {
       const n = paramCount(t.body);
       expect(t.example).toHaveLength(n);
       for (let i = 1; i <= n; i++) expect(t.body).toContain(`{{${i}}}`);
-      // The school's name comes first, since every school shares one number.
-      expect(t.body.startsWith("Message from {{1}}")).toBe(true);
+      // Every message names the school, since every school shares one number.
+      expect(t.example).toContain(SAMPLE_SCHOOL);
+      // A fallback gets every value it needs, in its own order.
+      if (t.fallback) {
+        expect(t.fallback.order).toHaveLength(
+          paramCount(t.fallback.template.body),
+        );
+        expect(fallbackParams(t, t.example)).toEqual(
+          t.fallback.template.example,
+        );
+      }
     });
   }
 
@@ -156,7 +191,7 @@ describe("templates", () => {
       path.resolve(__dirname, "../../../../../../docs/whatsapp-templates.md"),
       "utf8",
     );
-    for (const t of Object.values(WHATSAPP_TEMPLATES)) {
+    for (const t of ALL_WHATSAPP_TEMPLATES) {
       const section = doc.split(`## ${t.name}\n`)[1]?.split("\n## ")[0] ?? "";
       expect(section, t.name).toContain("```\n" + t.body + "\n```");
       expect(section, t.name).toContain("```\n" + t.footer + "\n```");
@@ -180,12 +215,86 @@ describe("templates", () => {
     );
   });
 
+  it("shows the PDF receipt as plain text, line by line", () => {
+    const text = renderTemplate(WHATSAPP_TEMPLATES.FEE_RECEIPT, [
+      "2,500",
+      "Yash",
+      "DPS",
+      "2 Jan 2027",
+      "RCP-1",
+    ]);
+    expect(text).toContain("your payment of ₹2,500 for Yash has been");
+    expect(text).toContain("\n🧾 Receipt no.: RCP-1\n");
+    expect(text).not.toContain("*");
+  });
+
   it("writes rupees and dates the Indian way", () => {
     expect(formatRupees(150000)).toBe("1,50,000");
     expect(formatRupees(1500.5)).toBe("1,500.50");
     expect(formatMessageDate(new Date("2026-06-10T00:00:00Z"), "UTC")).toBe(
       "10 Jun 2026",
     );
+  });
+});
+
+describe("the receipt PDF", () => {
+  const receipt = {
+    schoolName: "Sunrise Public School",
+    schoolAddress: "12 Park Road, Jamshedpur",
+    schoolContact: "98765 00000",
+    timestamp: "2 Jan 2027, 11:52 AM",
+    receiptNo: "RCP-2027-00038",
+    regNo: "ADM-117",
+    rollNumber: "14",
+    studentName: "Yash Choudhary",
+    className: "Class 5 - A",
+    items: [{ head: "Tuition fee", amount: 2500 }],
+    total: 2500,
+    amountPaid: 2500,
+    paidForMonths: "January 2027",
+    paymentType: "UPI",
+    generatedBy: "Anita",
+    isPartial: false,
+    documentType: "OFFICIAL_RECEIPT",
+    monthTotalBilled: 2500,
+    monthTotalPaid: 2500,
+    monthRemainingDue: 0,
+    outstandingBefore: 2500,
+    remainingOutstanding: 0,
+    paymentStatus: "PAID_IN_FULL",
+    paymentStatusText: "PAID IN FULL",
+    monthAllocations: Array.from({ length: 40 }, (_, i) => ({
+      chargeId: `c${i}`,
+      month: `Month ${i + 1}`,
+      feeDue: 2500,
+      previouslyPaid: 0,
+      paidNow: 2500,
+      balanceDue: 0,
+      status: "PAID" as const,
+    })),
+  } satisfies FeeReceiptData;
+
+  it("draws a receipt, across pages when it's long", async () => {
+    const bytes = await renderReceiptPdf(receipt);
+    expect(Buffer.from(bytes.slice(0, 5)).toString("latin1")).toBe("%PDF-");
+    const pdf = await PDFDocument.load(bytes);
+    expect(pdf.getPageCount()).toBe(2);
+    expect(pdf.getTitle()).toBe("Fee receipt RCP-2027-00038");
+    expect(bytes.length).toBeLessThan(100_000); // only the letters used
+  });
+
+  it("won't draw a name the font can't, so the text receipt goes", async () => {
+    await expect(
+      renderReceiptPdf({ ...receipt, studentName: "अमन कुमार" }),
+    ).rejects.toThrow("can't draw");
+  });
+
+  it("names the file after the receipt", () => {
+    expect(receiptPdfFileName("RCP-2026-00042")).toBe(
+      "Receipt-RCP-2026-00042.pdf",
+    );
+    expect(receiptPdfFileName("RCP/26 #7")).toBe("Receipt-RCP-26-7.pdf");
+    expect(receiptPdfFileName("")).toBe("Receipt-payment.pdf");
   });
 });
 
@@ -515,9 +624,9 @@ describe("messages to parents", () => {
       [{ amount: 1000 }],
       otherSchoolId,
     );
-    // A bill to pay during the test.
+    // A bill to pay during the test, in parts.
     ids.payBill = await charge("rahul", "2026-07-10", "PENDING", [
-      { amount: 1000 },
+      { amount: 2000 },
     ]);
 
     const mark = (
@@ -653,18 +762,125 @@ describe("messages to parents", () => {
     expect(msg).toMatchObject({
       status: "QUEUED",
       toPhone: "919876511111",
-      template: "kora_fee_receipt",
+      template: "kora_payment_receipt",
     });
     expect(msg.params).toEqual([
-      "Sunrise Public School",
       "1,000",
       "Rahul Verma",
+      "Sunrise Public School",
       formatMessageDate(new Date(), "Asia/Kolkata"),
       res.receiptNo,
     ]);
+    mediaUploads.length = 0;
     await sendQueued({ ids: [msg.id] });
+
+    // The receipt's PDF goes to Meta first, then the message that carries it.
+    expect(mediaUploads).toHaveLength(1);
+    const filename = `Receipt-${res.receiptNo}.pdf`;
+    expect(mediaUploads[0]).toMatchObject({
+      filename,
+      type: "application/pdf",
+    });
+    expect(
+      Buffer.from(mediaUploads[0].bytes.slice(0, 5)).toString("latin1"),
+    ).toBe("%PDF-");
     expect(metaCalls).toHaveLength(1);
-    expect(metaCalls[0].body.template.name).toBe("kora_fee_receipt");
+    const template = metaCalls[0].body.template;
+    expect(template.name).toBe("kora_payment_receipt");
+    expect(template.components[0]).toEqual({
+      type: "header",
+      parameters: [
+        {
+          type: "document",
+          document: { id: `media.${runId}.1`, filename },
+        },
+      ],
+    });
+    expect(template.components[1].parameters.map((p: any) => p.text)).toEqual(
+      msg.params,
+    );
+  });
+
+  it("sends the text receipt when there's no PDF, or Meta hasn't approved it", async () => {
+    const params = [
+      "700",
+      "Priya Sharma",
+      "Sunrise Public School",
+      "3 Jul 2026",
+      "RCP-OLD-1",
+    ];
+    const textParams = [
+      "Sunrise Public School",
+      "700",
+      "Priya Sharma",
+      "3 Jul 2026",
+      "RCP-OLD-1",
+    ];
+    const sentWith = async (id: string) =>
+      prisma.whatsAppMessage.findUniqueOrThrow({ where: { id } });
+
+    // No saved receipt for this payment, so no PDF.
+    const [noPdf] = await queueMessages([
+      {
+        schoolId,
+        kind: "FEE_RECEIPT",
+        phone: "98765 44441",
+        dedupeKey: "receipt:no-such-payment",
+        params,
+      },
+    ]);
+    mediaUploads.length = 0;
+    await sendQueued({ ids: [noPdf] });
+    expect(mediaUploads).toHaveLength(0);
+    expect(metaCalls.at(-1)!.body.template.name).toBe("kora_fee_receipt");
+    expect(metaCalls.at(-1)!.body.template.components).toHaveLength(1);
+    // The log shows what the parent actually got.
+    expect(await sentWith(noPdf)).toMatchObject({
+      status: "SENT",
+      template: "kora_fee_receipt",
+      params: textParams,
+    });
+
+    // Meta doesn't have the PDF template (not approved yet): the text one goes.
+    signInAs(ids.accountant, "ACCOUNTANT");
+    const paid = await allocatePayment({
+      studentId: ids.rahul,
+      monthPayments: [{ chargeId: ids.payBill, amount: 100 }],
+      method: "CASH",
+    });
+    if (!("success" in paid) || !paid.success)
+      throw new Error(JSON.stringify(paid));
+    const msg = await prisma.whatsAppMessage.findFirstOrThrow({
+      where: {
+        schoolId,
+        dedupeKey: { contains: "receipt:" },
+        status: "QUEUED",
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    metaCalls.length = 0;
+    metaResponse = (body) =>
+      body.template?.name === "kora_payment_receipt"
+        ? new Response(
+            JSON.stringify({
+              error: { message: "Template name does not exist", code: 132001 },
+            }),
+            { status: 400 },
+          )
+        : okResponse();
+    try {
+      expect(await sendQueued({ ids: [msg.id] })).toMatchObject({ sent: 1 });
+    } finally {
+      metaResponse = okResponse;
+    }
+    expect(metaCalls.map((c) => c.body.template.name)).toEqual([
+      "kora_payment_receipt",
+      "kora_fee_receipt",
+    ]);
+    expect(await sentWith(msg.id)).toMatchObject({
+      status: "SENT",
+      template: "kora_fee_receipt",
+    });
   });
 
   it("doesn't queue receipts the school switched off", async () => {

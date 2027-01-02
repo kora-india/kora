@@ -2,7 +2,11 @@ import { prisma, type WhatsAppKind, type WhatsAppStatus } from "@schoolos/db";
 import { resolveTimeZone } from "@/lib/fees/timezone";
 import { whatsappConfig } from "./client";
 import { formatWhatsAppNumber } from "./phone";
-import { WHATSAPP_TEMPLATES, renderTemplate } from "./templates";
+import {
+  WHATSAPP_TEMPLATES,
+  renderTemplate,
+  templateByName,
+} from "./templates";
 
 export interface WhatsAppSettings {
   waReceipts: boolean;
@@ -67,6 +71,7 @@ export async function loadWhatsAppOverview(
       select: {
         id: true,
         kind: true,
+        template: true,
         toPhone: true,
         params: true,
         status: true,
@@ -99,7 +104,7 @@ export async function loadWhatsAppOverview(
       kind: m.kind,
       to: formatWhatsAppNumber(m.toPhone),
       text: renderTemplate(
-        WHATSAPP_TEMPLATES[m.kind],
+        templateByName(m.template) ?? WHATSAPP_TEMPLATES[m.kind],
         Array.isArray(m.params) ? m.params.map(String) : [],
       ),
       status: m.status,

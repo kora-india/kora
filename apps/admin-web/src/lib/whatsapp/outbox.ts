@@ -2,9 +2,20 @@ import { after } from "next/server";
 import { prisma, type WhatsAppKind } from "@schoolos/db";
 import { createLogger } from "@schoolos/logger";
 import { alertWhatsAppProblem } from "./alerts";
-import { dailyRecipientLimit, sendTemplate, whatsappConfig } from "./client";
+import {
+  dailyRecipientLimit,
+  sendTemplate,
+  whatsappConfig,
+  type WhatsAppDocument,
+} from "./client";
+import { receiptDocument } from "./documents";
 import { toWhatsAppNumber } from "./phone";
-import { WHATSAPP_TEMPLATES, cleanParam } from "./templates";
+import {
+  WHATSAPP_TEMPLATES,
+  cleanParam,
+  fallbackParams,
+  templateByName,
+} from "./templates";
 
 const logger = createLogger("whatsapp");
 
@@ -118,6 +129,9 @@ export async function sendQueued(
     take: options.limit ?? 500,
     select: {
       id: true,
+      schoolId: true,
+      dedupeKey: true,
+      kind: true,
       toPhone: true,
       template: true,
       params: true,
@@ -176,6 +190,9 @@ export async function sendQueued(
 
   let heldForAccount: string | null = null;
   const heldTemplates = new Map<string, string>();
+  // Templates Meta refused in this run that have a fallback: the rest of the
+  // run uses the fallback straight away.
+  const unusable = new Set<string>();
   let heldCount = 0;
 
   const sendOne = async (row: (typeof rows)[number]) => {
@@ -199,11 +216,47 @@ export async function sendQueued(
       return;
     }
 
-    const res = await sendTemplate(config, {
-      to: row.toPhone,
-      template: row.template,
-      params: Array.isArray(row.params) ? row.params.map(String) : [],
-    });
+    // A receipt goes with its PDF. Without one, or if Meta hasn't approved
+    // the PDF template, the text receipt goes instead.
+    const params = Array.isArray(row.params) ? row.params.map(String) : [];
+    const template = templateByName(row.template);
+    const fallback = template?.fallback;
+    let send: {
+      template: string;
+      params: string[];
+      document?: WhatsAppDocument;
+    } = { template: row.template, params };
+    const switchToFallback = () => {
+      send = {
+        template: fallback!.template.name,
+        params: fallbackParams(template!, params),
+      };
+    };
+    if (template?.document) {
+      const document =
+        fallback && unusable.has(template.name)
+          ? null
+          : row.kind === "FEE_RECEIPT"
+            ? await receiptDocument(config, row)
+            : null;
+      if (document) send.document = document;
+      else if (fallback) switchToFallback();
+    }
+    let res = await sendTemplate(config, { to: row.toPhone, ...send });
+    if (
+      !res.ok &&
+      res.failure === "template" &&
+      fallback &&
+      send.template === template!.name
+    ) {
+      unusable.add(template!.name);
+      logger.warn(
+        { template: template!.name, error: res.error },
+        "Meta refused the template; sending its fallback",
+      );
+      switchToFallback();
+      res = await sendTemplate(config, { to: row.toPhone, ...send });
+    }
     if (res.ok) {
       await prisma.whatsAppMessage.update({
         where: { id: row.id },
@@ -212,6 +265,10 @@ export async function sendQueued(
           providerId: res.id,
           sentAt: new Date(),
           error: null,
+          // The log shows what the parent actually got.
+          ...(send.template !== row.template
+            ? { template: send.template, params: send.params }
+            : {}),
         },
       });
       result.sent++;

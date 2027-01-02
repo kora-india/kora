@@ -133,10 +133,24 @@ async function postMessage(
   }
 }
 
-/** Sends one approved template to one number. Never throws. */
+/** A file uploaded to Meta, to go above a template as its document. */
+export interface WhatsAppDocument {
+  id: string;
+  filename: string;
+}
+
+/**
+ * Sends one approved template to one number, with a document above it when
+ * the template has one. Never throws.
+ */
 export function sendTemplate(
   config: WhatsAppConfig,
-  message: { to: string; template: string; params: string[] },
+  message: {
+    to: string;
+    template: string;
+    params: string[];
+    document?: WhatsAppDocument;
+  },
 ): Promise<SendResult> {
   return postMessage(config, {
     to: message.to,
@@ -145,6 +159,22 @@ export function sendTemplate(
       name: message.template,
       language: { code: config.language },
       components: [
+        ...(message.document
+          ? [
+              {
+                type: "header",
+                parameters: [
+                  {
+                    type: "document",
+                    document: {
+                      id: message.document.id,
+                      filename: message.document.filename,
+                    },
+                  },
+                ],
+              },
+            ]
+          : []),
         {
           type: "body",
           parameters: message.params.map((text) => ({
@@ -155,6 +185,51 @@ export function sendTemplate(
       ],
     },
   });
+}
+
+/**
+ * Uploads a file for a message. Meta keeps it for 30 days; the id it returns
+ * goes in the message. Never throws.
+ */
+export async function uploadMedia(
+  config: WhatsAppConfig,
+  file: { bytes: Uint8Array; filename: string; type: string },
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", file.type);
+  form.append(
+    "file",
+    // A copy, so the Blob gets a plain ArrayBuffer.
+    new Blob([new Uint8Array(file.bytes)], { type: file.type }),
+    file.filename,
+  );
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/media`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${config.token}` },
+        body: form,
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const data = (await res.json().catch(() => null)) as {
+      id?: string;
+      error?: { message?: string; code?: number };
+    } | null;
+    if (res.ok && data?.id) return { ok: true, id: data.id };
+    const err = data?.error;
+    return {
+      ok: false,
+      error: `${err?.message || `HTTP ${res.status}`}${err?.code !== undefined ? ` (code ${err.code})` : ""}`,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Network error",
+    };
+  }
 }
 
 /**

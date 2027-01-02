@@ -8,6 +8,7 @@ import {
   BarChart3,
   History,
   Loader2,
+  FileText,
   MessageCircle,
 } from "lucide-react";
 import { cn } from "@schoolos/utils";
@@ -20,6 +21,7 @@ import type {
   WhatsAppSettings,
 } from "@/lib/whatsapp/overview";
 import {
+  SAMPLE_SCHOOL,
   WHATSAPP_TEMPLATES,
   renderTemplate,
   type WhatsAppTemplate,
@@ -72,10 +74,20 @@ function Switch({
 }
 
 /** A message as it looks on the parent's phone. */
-function Bubble({ text, footer }: Readonly<{ text: string; footer: string }>) {
+function Bubble({
+  text,
+  footer,
+  document,
+}: Readonly<{ text: string; footer: string; document?: string }>) {
   return (
     <div className="max-w-md rounded-xl rounded-tl-sm bg-[#e7fbe6] px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 shadow-sm dark:bg-emerald-950/40 dark:text-emerald-50">
-      <p>{text}</p>
+      {document && (
+        <p className="mb-2 flex items-center gap-2 rounded-lg bg-white/70 px-2.5 py-2 text-xs font-medium dark:bg-emerald-900/40">
+          <FileText className="size-4 shrink-0" aria-hidden />
+          {document}
+        </p>
+      )}
+      <p className="whitespace-pre-line">{text}</p>
       <p className="mt-1.5 text-xs text-slate-500 dark:text-emerald-200/70">
         {footer}
       </p>
@@ -179,11 +191,18 @@ export function WhatsAppSettingsContent({
                   </p>
                 </div>
                 <Bubble
-                  text={renderTemplate(template, [
-                    schoolName,
-                    ...template.example.slice(1),
-                  ])}
+                  text={renderTemplate(
+                    template,
+                    template.example.map((v) =>
+                      v === SAMPLE_SCHOOL ? schoolName : v,
+                    ),
+                  )}
                   footer={template.footer}
+                  document={
+                    template.document
+                      ? `Receipt-${template.example[4] ?? "RCP"}.pdf`
+                      : undefined
+                  }
                 />
               </div>
               <Switch
@@ -248,7 +267,9 @@ export function WhatsAppSettingsContent({
                     {STATUS[m.status].label}
                   </span>
                 </div>
-                <p className="text-sm text-muted-foreground">{m.text}</p>
+                <p className="whitespace-pre-line text-sm text-muted-foreground">
+                  {m.text}
+                </p>
                 {m.error &&
                   (m.status === "FAILED" || m.status === "SKIPPED") && (
                     <p className="text-xs text-red-700 dark:text-red-400">

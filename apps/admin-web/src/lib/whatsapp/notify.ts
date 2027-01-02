@@ -60,10 +60,11 @@ export async function notifyPaymentReceipt(
         kind: "FEE_RECEIPT",
         phone: payment.student.parentPhone,
         dedupeKey: `receipt:${payment.id}`,
+        // kora_payment_receipt: amount, student, school, date, receipt no.
         params: [
-          payment.school.name,
           formatRupees(Number(payment.amount)),
           payment.student.name,
+          payment.school.name,
           formatMessageDate(
             payment.date,
             resolveTimeZone(payment.school.timezone),
