@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="25 December 2026"
+      updated="2 January 2027"
       intro={
         <>
           <p>
@@ -110,6 +110,19 @@ export default function PrivacyPage() {
           IP address and browser each came from; and error reports when
           something breaks.
         </p>
+        <p>
+          <strong>Visitors to our public pages</strong> (the home page, sign-up,
+          this policy and the terms): which page was opened, the website or link
+          it was opened from, the approximate location, and the type of device
+          and browser. This is used only to count visits. It uses no cookies, is
+          not linked to your name or account, and is not collected on the pages
+          you see after signing in.
+        </p>
+        <p>
+          <strong>People who contact us</strong> by WhatsApp, phone or email:
+          your name, number or email address, and what you tell us, so we can
+          reply.
+        </p>
       </LegalSection>
 
       <LegalSection id="how-we-use" title="3. How we use it">
@@ -180,7 +193,8 @@ export default function PrivacyPage() {
         </p>
         <ul>
           <li>
-            <strong>Vercel</strong>: hosts the website and the app.
+            <strong>Vercel</strong>: hosts the website and the app, and counts
+            visits to our public pages.
           </li>
           <li>
             <strong>Supabase</strong>: stores the database.
@@ -198,7 +212,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Meta (WhatsApp)</strong>: delivers WhatsApp messages to
-            parents.
+            parents, and carries the chat if you message us on WhatsApp.
           </li>
           <li>
             <strong>Google</strong>: &ldquo;Sign in with Google&rdquo;, for
@@ -225,7 +239,7 @@ export default function PrivacyPage() {
           Kora uses one essential cookie to keep you signed in, and your
           browser&apos;s storage to remember small choices, such as whether you
           have seen the welcome tour. We do not use advertising or tracking
-          cookies.
+          cookies; visits to our public pages are counted without them.
         </p>
       </LegalSection>
 

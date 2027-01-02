@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { BUSINESS } from "@/components/landing/landing-content";
+import { SiteAnalytics } from "@/components/site-analytics";
 
 /**
  * The privacy policy and terms of service. Meta and Google link to these
@@ -64,6 +65,7 @@ export function LegalPage({
       </main>
 
       <LandingFooter />
+      <SiteAnalytics />
     </div>
   );
 }

@@ -36,6 +36,7 @@
     "@sentry/nextjs": "^8.55.0",
     "@upstash/ratelimit": "^2.0.5",
     "@upstash/redis": "^1.38.2",
+    "@vercel/analytics": "2.0.1",
     "antd": "^6.6.1",
     "autoprefixer": "^10.4.19",
     "bcryptjs": "^2.4.3",

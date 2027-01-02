@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { PlanCatalog } from "@/lib/plans";
 import { TRIAL_MONTHS } from "@/lib/plans";
-import { trialPlanNames } from "./landing-content";
+import { trialPlanNames, whatsappLink } from "./landing-content";
+import { WhatsAppIcon } from "./whatsapp-icon";
 
 export function CtaBand({ plans }: Readonly<{ plans: PlanCatalog }>) {
   return (
@@ -32,18 +33,33 @@ export function CtaBand({ plans }: Readonly<{ plans: PlanCatalog }>) {
             your school run more simply.
           </p>
         </div>
-        <div className="relative flex flex-col items-start gap-3 lg:items-center">
-          <Link
-            href="/register"
-            className="group flex h-12 items-center gap-2 rounded-xl bg-white px-7 text-base font-semibold text-violet-700 shadow-[0_12px_28px_-12px_rgba(15,23,42,0.5)] transition-colors hover:bg-violet-50"
-          >
-            Start free trial
-            <ArrowRight
-              className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-              aria-hidden
-            />
-          </Link>
-          <p className="text-sm text-violet-100">No payment needed to start</p>
+        <div className="relative flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Link
+              href="/register"
+              className="group flex h-12 items-center justify-center gap-2 rounded-xl bg-white px-7 text-base font-semibold text-violet-700 shadow-[0_12px_28px_-12px_rgba(15,23,42,0.5)] transition-colors hover:bg-violet-50"
+            >
+              Start free trial
+              <ArrowRight
+                className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                aria-hidden
+              />
+            </Link>
+            <a
+              href={whatsappLink("demo")}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Book a demo on WhatsApp"
+              className="flex h-12 items-center justify-center gap-2.5 rounded-xl border border-white/40 px-6 text-base font-semibold text-white transition-colors hover:bg-white/10"
+            >
+              <WhatsAppIcon className="h-5 w-5" />
+              Book a demo
+            </a>
+          </div>
+          <p className="max-w-sm text-sm leading-relaxed text-violet-100">
+            You set up AutoPay to start, with a ₹5 check that is refunded.
+            Nothing is charged until the trial ends.
+          </p>
         </div>
       </div>
     </section>

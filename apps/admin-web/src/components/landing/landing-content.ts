@@ -60,7 +60,22 @@ export const BUSINESS = {
    * address forwards somewhere.
    */
   email: "korahubindia@gmail.com",
+  /**
+   * Where schools chat with us: the office phone, digits only as wa.me wants
+   * it. Not the "Kora Schools" number that messages parents; blocks or
+   * reports on that one would hold up every school's messages.
+   */
+  whatsapp: "919304738536",
 };
+
+const WHATSAPP_OPENERS = {
+  chat: "Hi, I'd like to know more about Kora for my school.",
+  demo: "Hi, I'd like to see a demo of Kora for my school.",
+};
+
+/** Opens a WhatsApp chat with us, the first message already typed. */
+export const whatsappLink = (about: keyof typeof WHATSAPP_OPENERS) =>
+  `https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(WHATSAPP_OPENERS[about])}`;
 
 /** The plans a school can start a trial on, by name ("Basic or Pro"). */
 export const trialPlanNames = (plans: PlanCatalog) => {
@@ -184,6 +199,10 @@ export const faqs = (plans: PlanCatalog) => [
   {
     q: "Can I manage fees and print receipts?",
     a: "Yes. Set class-wise fees, make each month's bills automatically, collect payments with receipts, and keep track of late fees and advance payments.",
+  },
+  {
+    q: "Does Kora send WhatsApp messages to parents?",
+    a: "Yes. Kora can send payment receipts, fee reminders and absence alerts. You choose which ones to turn on. They come from Kora's WhatsApp number, named Kora Schools, and each one names your school. A parent can reply STOP at any time.",
   },
   {
     q: "Can we share notices and homework?",

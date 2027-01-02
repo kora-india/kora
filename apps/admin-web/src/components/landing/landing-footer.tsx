@@ -1,11 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BUSINESS, NAV_LINKS } from "./landing-content";
+import { BUSINESS, NAV_LINKS, whatsappLink } from "./landing-content";
 
 export function LandingFooter() {
   return (
     <footer className="border-t border-violet-100 bg-[#faf9ff]">
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-14 sm:px-6 md:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))] lg:px-8">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-14 sm:px-6 md:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] lg:px-8">
         <div className="max-w-sm">
           <Link
             href="/"
@@ -57,6 +57,34 @@ export function LandingFooter() {
               <Link href="/forgot-password" className="hover:text-violet-700">
                 Reset your password
               </Link>
+            </li>
+          </ul>
+        </nav>
+        <nav aria-label="Contact">
+          <p className="text-sm font-semibold text-slate-900">Talk to us</p>
+          <ul className="mt-4 space-y-3 text-sm text-slate-600">
+            <li>
+              <a
+                href={whatsappLink("chat")}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-violet-700"
+              >
+                Chat on WhatsApp
+              </a>
+            </li>
+            <li>
+              <a href={BUSINESS.phoneHref} className="hover:text-violet-700">
+                Call {BUSINESS.phone}
+              </a>
+            </li>
+            <li>
+              <a
+                href={`mailto:${BUSINESS.email}`}
+                className="break-words hover:text-violet-700"
+              >
+                {BUSINESS.email}
+              </a>
             </li>
           </ul>
         </nav>

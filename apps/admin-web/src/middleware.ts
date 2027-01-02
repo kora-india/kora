@@ -115,8 +115,10 @@ export default auth(async (req) => {
 
 export const config = {
   // Exclude Next.js internals and common static assets; otherwise CSS/JS can get redirected.
+  // _vercel is Vercel's own visit counter (components/site-analytics); sent to
+  // /login, it would record nothing.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico)$).*)",
+    "/((?!_next/static|_next/image|_vercel/|favicon.ico|.*\\.(?:png|svg|ico)$).*)",
   ],
   // Next.js 15.2+ supports Node.js middleware runtime (experimental).
   // This avoids Edge runtime limitations when importing Node-only deps.

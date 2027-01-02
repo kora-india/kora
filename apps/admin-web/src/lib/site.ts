@@ -13,11 +13,11 @@ export const SITE = {
   title: "Kora: School management software for Indian schools",
   /** The search result snippet: about 150 characters, so Google keeps it whole. */
   description:
-    "Fees, attendance, exams, timetable and transport in one simple app for Indian schools. Track dues, mark attendance on phones and print report cards.",
+    "Fees, attendance, exams and timetable in one simple app for Indian schools. Parents get fee receipts, reminders and absence alerts on WhatsApp.",
   /** Shorter lines for link previews, where space is tighter. */
   shareTitle: "Kora: school management, made simple",
   shareDescription:
-    "Fees, attendance, exams and transport for Indian schools, in one simple app. Start a free trial.",
+    "Fees, attendance and exams for Indian schools in one simple app, with receipts to parents on WhatsApp. Start a free trial.",
 };
 
 /**

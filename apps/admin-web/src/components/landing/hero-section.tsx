@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { MotionConfig, motion } from "framer-motion";
-import { ArrowRight, Check, Play } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { cn } from "@schoolos/utils";
 import {
   DashboardMockup,
@@ -10,6 +10,8 @@ import {
   MOCKUP_WIDTH,
 } from "./dashboard-mockup";
 import { ScaleToFit } from "./scale-to-fit";
+import { WhatsAppIcon } from "./whatsapp-icon";
+import { whatsappLink } from "./landing-content";
 import { handwriting } from "./landing-fonts";
 import { TRIAL_LABEL, TRIAL_MONTHS } from "@/lib/plans";
 
@@ -67,7 +69,8 @@ export function HeroSection() {
               className="mt-6 text-lg leading-relaxed text-slate-600"
             >
               Kora brings students, staff, fees, attendance, exams and transport
-              into one simple platform, built for the way Indian schools run.
+              into one simple platform, and sends parents their fee receipts on
+              WhatsApp.
             </motion.p>
 
             <motion.div
@@ -85,13 +88,14 @@ export function HeroSection() {
                 />
               </Link>
               <a
-                href="#how-it-works"
+                href={whatsappLink("demo")}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Book a demo on WhatsApp"
                 className="flex h-12 items-center justify-center gap-2.5 rounded-xl border border-violet-200 bg-white px-6 text-base font-semibold text-violet-700 transition-colors hover:border-violet-300 hover:bg-violet-50"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-600 text-white">
-                  <Play className="ml-0.5 h-3 w-3 fill-current" aria-hidden />
-                </span>
-                See how it works
+                <WhatsAppIcon className="h-5 w-5 text-[#128c7e]" />
+                Book a demo
               </a>
             </motion.div>
 
