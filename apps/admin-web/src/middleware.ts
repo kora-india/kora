@@ -15,6 +15,8 @@ const PUBLIC_PATHS = [
   "/api/whatsapp/webhook",
   // Razorpay's AutoPay events; checked by signature, not by login.
   "/api/payment/webhook",
+  // The website's "Book a demo" form.
+  "/demo",
   // Linked from Google's and Meta's consent screens, and from sign-up.
   "/privacy",
   "/terms",
@@ -96,6 +98,7 @@ export default auth(async (req) => {
   const SUPER_ADMIN_ALLOWED = [
     "/dashboard",
     "/schools",
+    "/enquiries",
     "/subscriptions",
     "/analytics",
     "/settings",

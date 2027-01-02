@@ -5,18 +5,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PLANS } from "@/lib/plans";
 import { WHATSAPP_TEMPLATES } from "@/lib/whatsapp/templates";
 import { CtaBand } from "../cta-band";
-import { BUSINESS, whatsappLink } from "../landing-content";
+import { BUSINESS, WHATSAPP_CHAT_LINK } from "../landing-content";
 import { WhatsAppSection } from "../whatsapp-section";
 
 afterEach(cleanup);
 
-describe("whatsappLink", () => {
+describe("the WhatsApp chat link", () => {
   it("opens a chat with the office phone, the first message typed", () => {
-    const url = new URL(whatsappLink("demo"));
+    const url = new URL(WHATSAPP_CHAT_LINK);
     expect(url.origin).toBe("https://wa.me");
     expect(url.pathname).toBe(`/${BUSINESS.whatsapp}`);
     expect(url.searchParams.get("text")).toBe(
-      "Hi, I'd like to see a demo of Kora for my school.",
+      "Hi, I'd like to know more about Kora for my school.",
     );
   });
 
@@ -52,5 +52,13 @@ describe("the closing call to action", () => {
     const { container } = render(<CtaBand plans={DEFAULT_PLANS} />);
     expect(container).toHaveTextContent(/set up AutoPay to start.*₹5/);
     expect(container).not.toHaveTextContent(/no payment needed/i);
+  });
+
+  it("opens the demo form, not WhatsApp", () => {
+    render(<CtaBand plans={DEFAULT_PLANS} />);
+    expect(screen.getByRole("link", { name: "Book a demo" })).toHaveAttribute(
+      "href",
+      "/demo",
+    );
   });
 });

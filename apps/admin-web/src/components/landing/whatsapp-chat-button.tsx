@@ -1,11 +1,11 @@
-import { whatsappLink } from "./landing-content";
+import { WHATSAPP_CHAT_LINK } from "./landing-content";
 import { WhatsAppIcon } from "./whatsapp-icon";
 
 /** Stays in the corner of the home page, so a question is one tap away. */
 export function WhatsAppChatButton() {
   return (
     <a
-      href={whatsappLink("chat")}
+      href={WHATSAPP_CHAT_LINK}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat with us on WhatsApp"

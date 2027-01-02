@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { MotionConfig, motion } from "framer-motion";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, CalendarDays, Check } from "lucide-react";
 import { cn } from "@schoolos/utils";
 import {
   DashboardMockup,
@@ -10,8 +10,6 @@ import {
   MOCKUP_WIDTH,
 } from "./dashboard-mockup";
 import { ScaleToFit } from "./scale-to-fit";
-import { WhatsAppIcon } from "./whatsapp-icon";
-import { whatsappLink } from "./landing-content";
 import { handwriting } from "./landing-fonts";
 import { TRIAL_LABEL, TRIAL_MONTHS } from "@/lib/plans";
 
@@ -87,16 +85,13 @@ export function HeroSection() {
                   aria-hidden
                 />
               </Link>
-              <a
-                href={whatsappLink("demo")}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Book a demo on WhatsApp"
+              <Link
+                href="/demo"
                 className="flex h-12 items-center justify-center gap-2.5 rounded-xl border border-violet-200 bg-white px-6 text-base font-semibold text-violet-700 transition-colors hover:border-violet-300 hover:bg-violet-50"
               >
-                <WhatsAppIcon className="h-5 w-5 text-[#128c7e]" />
+                <CalendarDays className="h-5 w-5" aria-hidden />
                 Book a demo
-              </a>
+              </Link>
             </motion.div>
 
             <motion.ul

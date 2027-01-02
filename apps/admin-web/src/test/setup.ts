@@ -114,6 +114,7 @@ vi.mock("@/lib/ratelimit", () => {
     otpIpRatelimit: allowAll(),
     passwordResetRatelimit: allowAll(),
     authRatelimit: allowAll(),
+    enquiryRatelimit: allowAll(),
     paymentRatelimit: allowAll(),
     subdomainRatelimit: allowAll(),
     schoolCreateRatelimit: allowAll(),

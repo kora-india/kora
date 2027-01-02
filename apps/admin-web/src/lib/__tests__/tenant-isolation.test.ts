@@ -65,6 +65,7 @@ import * as assignments from "../actions/assignments";
 import * as attendanceImport from "../actions/attendance-import";
 import * as attendance from "../actions/attendance";
 import * as classes from "../actions/classes";
+import * as enquiries from "../actions/enquiries";
 import * as exams from "../actions/exams";
 import * as expenses from "../actions/expenses";
 import * as employeeRecords from "../actions/employee-records";
@@ -115,6 +116,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "attendance-import": attendanceImport,
   attendance,
   classes,
+  enquiries,
   exams,
   expenses,
   "employee-records": employeeRecords,
@@ -378,6 +380,28 @@ const CASES: Record<string, Case> = {
   },
   "classes.deleteSection": {
     call: (t) => classes.deleteSection(t.spareSection),
+  },
+
+  // enquiries (the website's demo form is public; its list is the platform's)
+  "enquiries.sendEnquiry": {
+    call: () =>
+      enquiries.sendEnquiry({
+        name: "Demo Visitor",
+        schoolName: "Visitor School",
+        phone: "9876543210",
+        email: "",
+        city: "",
+        studentCount: "",
+        message: "",
+      }),
+  },
+  "enquiries.setEnquiryContacted": {
+    call: () => enquiries.setEnquiryContacted("any-enquiry", true),
+    superAdmin: true,
+  },
+  "enquiries.deleteEnquiry": {
+    call: () => enquiries.deleteEnquiry("any-enquiry"),
+    superAdmin: true,
   },
 
   // exams

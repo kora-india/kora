@@ -111,17 +111,18 @@ export default function PrivacyPage() {
           something breaks.
         </p>
         <p>
-          <strong>Visitors to our public pages</strong> (the home page, sign-up,
-          this policy and the terms): which page was opened, the website or link
-          it was opened from, the approximate location, and the type of device
-          and browser. This is used only to count visits. It uses no cookies, is
-          not linked to your name or account, and is not collected on the pages
-          you see after signing in.
+          <strong>Visitors to our public pages</strong> (the home page, the demo
+          form, sign-up, this policy and the terms): which page was opened, the
+          website or link it was opened from, the approximate location, and the
+          type of device and browser. This is used only to count visits. It uses
+          no cookies, is not linked to your name or account, and is not
+          collected on the pages you see after signing in.
         </p>
         <p>
-          <strong>People who contact us</strong> by WhatsApp, phone or email:
-          your name, number or email address, and what you tell us, so we can
-          reply.
+          <strong>People who contact us</strong> through the demo form,
+          WhatsApp, phone or email: your name, number or email address, and what
+          you tell us, such as your school&apos;s name, town and number of
+          students, so we can reply.
         </p>
       </LegalSection>
 
@@ -276,6 +277,11 @@ export default function PrivacyPage() {
           When a school asks us to close its account, we delete its information
           within 90 days, except billing records we must keep under Indian tax
           law. Copies in backups are removed as the backups expire.
+        </p>
+        <p>
+          If you contact us before signing up, we keep your details for as long
+          as we need them to reply and help you get started, and delete them
+          sooner if you ask.
         </p>
         <p>
           Records of WhatsApp opt-outs (STOP replies) are kept so we keep

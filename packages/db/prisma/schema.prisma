@@ -1564,3 +1564,23 @@ model WhatsAppOptOut {
 
   @@map("whatsapp_opt_outs")
 }
+
+/// Someone who filled in the "Book a demo" form on the website. Not tied to a
+/// school: they haven't signed up yet.
+model Enquiry {
+  id           String    @id @default(cuid())
+  name         String
+  schoolName   String
+  /// As they typed it; a mobile or a landline.
+  phone        String
+  email        String?
+  city         String?
+  studentCount Int?
+  message      String?
+  /// null until the super admin marks it as contacted.
+  contactedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([contactedAt, createdAt])
+  @@map("enquiries")
+}

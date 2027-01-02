@@ -208,6 +208,11 @@ const SUPER_ADMIN_PAGES: SearchPage[] = [
   { label: "Analytics", href: "/analytics", keywords: ["reports", "revenue"] },
   { label: "Schools", href: "/schools", keywords: ["tenants", "suspend"] },
   {
+    label: "Enquiries",
+    href: "/enquiries",
+    keywords: ["demo", "leads", "contact", "website"],
+  },
+  {
     label: "Subscriptions",
     href: "/subscriptions",
     keywords: ["plans", "billing", "orders"],

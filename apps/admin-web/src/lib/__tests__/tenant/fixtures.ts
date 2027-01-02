@@ -837,6 +837,7 @@ export const GLOBAL_MODELS: Record<string, string> = {
   RazorpayPlan:
     "Razorpay's copy of each plan price, shared by every school on that price",
   Otp: "sign-up codes are keyed by email before any school exists",
+  Enquiry: "demo requests from the website, sent before any school exists",
   WhatsAppOptOut:
     "a parent's STOP is keyed by phone; one Kora number sends for every school",
 };

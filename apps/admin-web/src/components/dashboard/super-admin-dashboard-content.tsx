@@ -24,6 +24,8 @@ import {
   AntvPlanDonutChart,
   AntvSchoolGrowthColumnChart,
 } from "@/components/analytics/antv-charts";
+import { NewEnquiriesPanel } from "@/components/enquiries/new-enquiries-panel";
+import type { EnquiryRow } from "@/lib/enquiries";
 
 const stagger = {
   container: { hidden: {}, visible: { transition: { staggerChildren: 0.05 } } },
@@ -96,6 +98,8 @@ interface SuperAdminDashboardProps {
       mrr: number;
     }[];
   };
+  /** Kept apart from `data`, which is up to two minutes old. */
+  enquiries: { count: number; latest: EnquiryRow[] };
   userName?: string;
 }
 
@@ -164,6 +168,7 @@ function StatCard({
 
 export function SuperAdminDashboardContent({
   data,
+  enquiries,
   userName,
 }: Readonly<SuperAdminDashboardProps>) {
   const stats = data.stats;
@@ -288,6 +293,8 @@ export function SuperAdminDashboardContent({
           badge={{ label: "Healthy", positive: true }}
         />
       </motion.div>
+
+      <NewEnquiriesPanel {...enquiries} />
 
       {/* Middle Row: Visual SaaS Analytics */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

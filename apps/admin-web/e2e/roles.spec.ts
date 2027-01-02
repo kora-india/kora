@@ -52,7 +52,11 @@ test("a school admin runs their school, not the platform", async ({ page }) => {
     "Ledger",
   ]);
 
-  await expectTurnedAway(page, ["/schools", "/subscriptions"], /\/dashboard$/);
+  await expectTurnedAway(
+    page,
+    ["/schools", "/enquiries", "/subscriptions"],
+    /\/dashboard$/,
+  );
   await expectTurnedAway(
     page,
     ["/settings/platform"],
@@ -87,6 +91,7 @@ test("a teacher gets the classroom, not the office", async ({ page }) => {
       "/ledger",
       "/analytics",
       "/schools",
+      "/enquiries",
       "/subscriptions",
     ],
     /\/dashboard$/,

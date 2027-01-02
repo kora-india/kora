@@ -207,6 +207,7 @@ function visibleDashboardData(
 
 import { SuperAdminDashboardContent } from "@/components/dashboard/super-admin-dashboard-content";
 import { getSuperAdminDashboardData } from "@/lib/actions/super-admin";
+import { newEnquiries } from "@/lib/enquiries";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -216,14 +217,21 @@ export default async function DashboardPage() {
 
   // Dedicated Super Admin Multi-Tenant Dashboard
   if (user.role === UserRole.SUPER_ADMIN) {
-    const superAdminData = await getCache(
-      "cache:superadmin:dashboard",
-      () => getSuperAdminDashboardData(),
-      120, // 2 minutes TTL
-    );
+    const [superAdminData, enquiries] = await Promise.all([
+      getCache(
+        "cache:superadmin:dashboard",
+        () => getSuperAdminDashboardData(),
+        120, // 2 minutes TTL
+      ),
+      newEnquiries(),
+    ]);
 
     return (
-      <SuperAdminDashboardContent data={superAdminData} userName={user.name} />
+      <SuperAdminDashboardContent
+        data={superAdminData}
+        enquiries={enquiries}
+        userName={user.name}
+      />
     );
   }
 

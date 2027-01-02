@@ -145,6 +145,19 @@ export const authRatelimit = isRedisConfigured
   : createInMemoryLimiter(5, 900);
 
 /**
+ * The website's "Book a demo" form: 5 per hour per IP
+ */
+export const enquiryRatelimit = isRedisConfigured
+  ? new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(5, "1 h"),
+      analytics: true,
+      prefix: "ratelimit:enquiry",
+      ephemeralCache: new Map(),
+    })
+  : createInMemoryLimiter(5, 3600);
+
+/**
  * Payment Orders Rate Limiter: Max 10 order attempts per minute
  */
 export const paymentRatelimit = isRedisConfigured

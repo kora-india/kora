@@ -68,14 +68,10 @@ export const BUSINESS = {
   whatsapp: "919304738536",
 };
 
-const WHATSAPP_OPENERS = {
-  chat: "Hi, I'd like to know more about Kora for my school.",
-  demo: "Hi, I'd like to see a demo of Kora for my school.",
-};
-
 /** Opens a WhatsApp chat with us, the first message already typed. */
-export const whatsappLink = (about: keyof typeof WHATSAPP_OPENERS) =>
-  `https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(WHATSAPP_OPENERS[about])}`;
+export const WHATSAPP_CHAT_LINK = `https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(
+  "Hi, I'd like to know more about Kora for my school.",
+)}`;
 
 /** The plans a school can start a trial on, by name ("Basic or Pro"). */
 export const trialPlanNames = (plans: PlanCatalog) => {

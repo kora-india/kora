@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BUSINESS, NAV_LINKS, whatsappLink } from "./landing-content";
+import { BUSINESS, NAV_LINKS, WHATSAPP_CHAT_LINK } from "./landing-content";
 
 export function LandingFooter() {
   return (
@@ -64,8 +64,13 @@ export function LandingFooter() {
           <p className="text-sm font-semibold text-slate-900">Talk to us</p>
           <ul className="mt-4 space-y-3 text-sm text-slate-600">
             <li>
+              <Link href="/demo" className="hover:text-violet-700">
+                Book a demo
+              </Link>
+            </li>
+            <li>
               <a
-                href={whatsappLink("chat")}
+                href={WHATSAPP_CHAT_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-violet-700"

@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarDays } from "lucide-react";
 import type { PlanCatalog } from "@/lib/plans";
 import { TRIAL_MONTHS } from "@/lib/plans";
-import { trialPlanNames, whatsappLink } from "./landing-content";
-import { WhatsAppIcon } from "./whatsapp-icon";
+import { trialPlanNames } from "./landing-content";
 
 export function CtaBand({ plans }: Readonly<{ plans: PlanCatalog }>) {
   return (
@@ -45,16 +44,13 @@ export function CtaBand({ plans }: Readonly<{ plans: PlanCatalog }>) {
                 aria-hidden
               />
             </Link>
-            <a
-              href={whatsappLink("demo")}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Book a demo on WhatsApp"
+            <Link
+              href="/demo"
               className="flex h-12 items-center justify-center gap-2.5 rounded-xl border border-white/40 px-6 text-base font-semibold text-white transition-colors hover:bg-white/10"
             >
-              <WhatsAppIcon className="h-5 w-5" />
+              <CalendarDays className="h-5 w-5" aria-hidden />
               Book a demo
-            </a>
+            </Link>
           </div>
           <p className="max-w-sm text-sm leading-relaxed text-violet-100">
             You set up AutoPay to start, with a ₹5 check that is refunded.

@@ -21,6 +21,7 @@ import {
   BarChart3,
   Wallet,
   CreditCard,
+  Inbox,
   Loader2,
   Bus,
   Award,
@@ -74,6 +75,7 @@ const superAdminNavItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
   { label: "Schools", href: "/schools", icon: Building2 },
+  { label: "Enquiries", href: "/enquiries", icon: Inbox },
   { label: "Subscriptions", href: "/subscriptions", icon: CreditCard },
   { label: "Ledger", href: "/ledger", icon: ReceiptText },
   { label: "Settings", href: "/settings", icon: Settings },
@@ -102,6 +104,7 @@ const accountantNavItems = [
 // The heading each page sits under; the rest stay at the top of the menu.
 const NAV_SECTIONS: Record<string, string> = {
   "/schools": "Platform",
+  "/enquiries": "Platform",
   "/subscriptions": "Platform",
   "/students": "People",
   "/teachers": "People",
