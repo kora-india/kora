@@ -2,6 +2,7 @@ import { SUPER_ADMIN } from "./env";
 import {
   confirmAction,
   expect,
+  lastEmail,
   newContext,
   sidebarLink,
   signIn,
@@ -36,7 +37,13 @@ test("a demo request from the website reaches the super admin", async ({
     page.getByRole("heading", { name: "Thank you, we have your details" }),
   ).toBeVisible();
 
-  // The super admin sees it on the dashboard and on its own page.
+  // The super admin is emailed about it.
+  const email = await lastEmail(SUPER_ADMIN.email, new RegExp(school));
+  expect(email.subject).toBe(`New enquiry: ${school}`);
+  expect(email.html).toContain("+91 98765 43210");
+  expect(email.html).toContain("Can it print fee receipts?");
+
+  // They see it on the dashboard and on its own page.
   const context = await newContext(browser, baseURL);
   const admin = await context.newPage();
   await signIn(admin, SUPER_ADMIN.email, SUPER_ADMIN.password);

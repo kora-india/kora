@@ -220,7 +220,8 @@ export default function PrivacyPage() {
             people who choose it.
           </li>
           <li>
-            <strong>Resend</strong>: delivers the emails listed above.
+            <strong>Resend</strong>: delivers the emails listed above, and the
+            one that tells us when someone sends the demo form.
           </li>
           <li>
             <strong>Sentry</strong>: receives error reports so we can fix

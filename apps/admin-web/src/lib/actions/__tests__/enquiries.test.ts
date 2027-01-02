@@ -119,6 +119,10 @@ describe("sending the demo form", () => {
 describe("the super admin's list", () => {
   it("counts who is waiting, and moves people in and out of it", async () => {
     await sendEnquiry(form);
+    // Sent earlier, so that the order doesn't hang on a millisecond.
+    await prisma.enquiry.updateMany({
+      data: { createdAt: new Date(Date.now() - 60_000) },
+    });
     await sendEnquiry({ ...form, schoolName: "Hill View School" });
     signedInAs("SUPER_ADMIN");
 

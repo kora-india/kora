@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@schoolos/db";
 import { getSuperAdminSession } from "@/lib/actions/super-admin";
 import { BUSINESS } from "@/components/landing/landing-content";
+import { toRow } from "@/lib/enquiries";
+import { emailEnquirySoon } from "@/lib/enquiry-email";
 import { EnquirySchema } from "@/lib/enquiry-input";
 import { clientIpFromHeaders } from "@/lib/ip";
 import { logger } from "@/lib/logger";
@@ -38,7 +40,7 @@ export async function sendEnquiry(data: unknown): Promise<Result> {
     logger.warn("Failed to check the enquiry rate limit", { err: String(e) });
   }
 
-  await prisma.enquiry.create({
+  const saved = await prisma.enquiry.create({
     data: {
       name: enquiry.name,
       schoolName: enquiry.schoolName,
@@ -49,6 +51,7 @@ export async function sendEnquiry(data: unknown): Promise<Result> {
       message: enquiry.message || null,
     },
   });
+  emailEnquirySoon(toRow(saved));
   return { success: true };
 }
 

@@ -60,18 +60,7 @@ export const BUSINESS = {
    * address forwards somewhere.
    */
   email: "korahubindia@gmail.com",
-  /**
-   * Where schools chat with us: the office phone, digits only as wa.me wants
-   * it. Not the "Kora Schools" number that messages parents; blocks or
-   * reports on that one would hold up every school's messages.
-   */
-  whatsapp: "919304738536",
 };
-
-/** Opens a WhatsApp chat with us, the first message already typed. */
-export const WHATSAPP_CHAT_LINK = `https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(
-  "Hi, I'd like to know more about Kora for my school.",
-)}`;
 
 /** The plans a school can start a trial on, by name ("Basic or Pro"). */
 export const trialPlanNames = (plans: PlanCatalog) => {

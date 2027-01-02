@@ -11,7 +11,7 @@ import { PricingSection } from "@/components/landing/pricing-section";
 import { FaqSection } from "@/components/landing/faq-section";
 import { CtaBand } from "@/components/landing/cta-band";
 import { LandingFooter } from "@/components/landing/landing-footer";
-import { WhatsAppChatButton } from "@/components/landing/whatsapp-chat-button";
+import { AskButton } from "@/components/landing/ask-button";
 import { SiteAnalytics } from "@/components/site-analytics";
 import { getPlanCatalog } from "@/lib/plan-catalog";
 import { BUSINESS } from "@/components/landing/landing-content";
@@ -111,7 +111,7 @@ export default async function Home() {
         <CtaBand plans={plans} />
       </main>
       <LandingFooter />
-      <WhatsAppChatButton />
+      <AskButton />
       <SiteAnalytics />
     </div>
   );

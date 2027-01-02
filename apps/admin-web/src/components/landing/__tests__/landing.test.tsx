@@ -4,24 +4,34 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PLANS } from "@/lib/plans";
 import { WHATSAPP_TEMPLATES } from "@/lib/whatsapp/templates";
+import { AskButton } from "../ask-button";
 import { CtaBand } from "../cta-band";
-import { BUSINESS, WHATSAPP_CHAT_LINK } from "../landing-content";
+import { FaqSection } from "../faq-section";
+import { LandingFooter } from "../landing-footer";
 import { WhatsAppSection } from "../whatsapp-section";
 
 afterEach(cleanup);
 
-describe("the WhatsApp chat link", () => {
-  it("opens a chat with the office phone, the first message typed", () => {
-    const url = new URL(WHATSAPP_CHAT_LINK);
-    expect(url.origin).toBe("https://wa.me");
-    expect(url.pathname).toBe(`/${BUSINESS.whatsapp}`);
-    expect(url.searchParams.get("text")).toBe(
-      "Hi, I'd like to know more about Kora for my school.",
+describe("the ways to ask us something", () => {
+  it("lead to the form, so every enquiry reaches the dashboard", () => {
+    const { container } = render(
+      <>
+        <FaqSection plans={DEFAULT_PLANS} />
+        <LandingFooter />
+        <AskButton />
+      </>,
     );
-  });
-
-  it("uses the same number the site tells people to call", () => {
-    expect(BUSINESS.phone.replace(/\D/g, "")).toBe(BUSINESS.whatsapp);
+    for (const name of [
+      "Send us your question",
+      "Book a demo or ask a question",
+      "Ask us a question",
+    ]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        "/demo",
+      );
+    }
+    expect(container.querySelector('a[href*="wa.me"]')).toBeNull();
   });
 });
 

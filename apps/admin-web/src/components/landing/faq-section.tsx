@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import type { PlanCatalog } from "@/lib/plans";
-import { BUSINESS, faqs, WHATSAPP_CHAT_LINK } from "./landing-content";
+import { BUSINESS, faqs } from "./landing-content";
 
 export function FaqSection({ plans }: Readonly<{ plans: PlanCatalog }>) {
   return (
@@ -30,14 +30,12 @@ export function FaqSection({ plans }: Readonly<{ plans: PlanCatalog }>) {
           </p>
           <p className="mt-4 max-w-md text-lg text-slate-600">
             Want to ask something first?{" "}
-            <a
-              href={WHATSAPP_CHAT_LINK}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href="/demo"
               className="font-semibold text-violet-700 underline-offset-4 hover:underline"
             >
-              Chat with us on WhatsApp
-            </a>{" "}
+              Send us your question
+            </Link>{" "}
             or call{" "}
             <a
               href={BUSINESS.phoneHref}

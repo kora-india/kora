@@ -44,7 +44,7 @@ function mobileNumber(phone: string) {
     : toWhatsAppNumber(phone);
 }
 
-function toRow(e: SavedEnquiry): EnquiryRow {
+export function toRow(e: SavedEnquiry): EnquiryRow {
   const mobile = mobileNumber(e.phone);
   return {
     id: e.id,

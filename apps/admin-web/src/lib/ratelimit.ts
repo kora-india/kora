@@ -158,6 +158,18 @@ export const enquiryRatelimit = isRedisConfigured
   : createInMemoryLimiter(5, 3600);
 
 /**
+ * Emails about those forms, all together: 20 per day (lib/enquiry-email.ts)
+ */
+export const enquiryEmailRatelimit = isRedisConfigured
+  ? new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(20, "1 d"),
+      analytics: true,
+      prefix: "ratelimit:enquiry-email",
+    })
+  : createInMemoryLimiter(20, 86_400);
+
+/**
  * Payment Orders Rate Limiter: Max 10 order attempts per minute
  */
 export const paymentRatelimit = isRedisConfigured
