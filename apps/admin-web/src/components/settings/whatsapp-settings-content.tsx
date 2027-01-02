@@ -255,6 +255,11 @@ export function WhatsAppSettingsContent({
                       {m.error}
                     </p>
                   )}
+                {m.error && m.status === "QUEUED" && (
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
+                    {m.error}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

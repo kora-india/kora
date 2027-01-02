@@ -1,7 +1,9 @@
 import { prisma, type WhatsAppStatus } from "@schoolos/db";
 import { createLogger } from "@schoolos/logger";
 import { claimOnce } from "@/lib/redis";
-import { sendText, whatsappConfig } from "./client";
+import { alertWhatsAppProblem } from "./alerts";
+import { classifyFailure, sendText, whatsappConfig } from "./client";
+import { MAX_ATTEMPTS } from "./outbox";
 import { formatWhatsAppNumber, toWhatsAppNumber } from "./phone";
 
 const logger = createLogger("whatsapp-webhook");
@@ -73,7 +75,10 @@ export async function handleWhatsAppWebhook(payload: WebhookPayload) {
         const at = s.timestamp
           ? new Date(Number(s.timestamp) * 1000)
           : new Date();
-        const err = s.errors?.[0];
+        if (s.status === "failed") {
+          await applyFailure(s.id, s.errors?.[0]);
+          continue;
+        }
         await prisma.whatsAppMessage.updateMany({
           where: { providerId: s.id, status: { in: from } },
           data:
@@ -81,19 +86,7 @@ export async function handleWhatsAppWebhook(payload: WebhookPayload) {
               ? { status: "SENT", sentAt: at }
               : s.status === "delivered"
                 ? { status: "DELIVERED", deliveredAt: at }
-                : s.status === "read"
-                  ? { status: "READ", readAt: at }
-                  : {
-                      status: "FAILED",
-                      error: (
-                        [
-                          err?.title || err?.message,
-                          err?.code ? `(code ${err.code})` : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ") || "WhatsApp couldn't deliver it"
-                      ).slice(0, 500),
-                    },
+                : { status: "READ", readAt: at },
         });
       }
 
@@ -135,6 +128,55 @@ export async function handleWhatsAppWebhook(payload: WebhookPayload) {
       }
     }
   }
+}
+
+/**
+ * Meta can accept a message and refuse it a moment later, in a webhook.
+ * The same rules apply as when it refuses straight away: a problem with the
+ * account or a template (payment, a paused template) isn't the parent's, so
+ * the message waits for the next daily run without using up a try, and the
+ * owner is told; a passing outage is tried again; anything else fails.
+ */
+async function applyFailure(
+  providerId: string,
+  err?: { title?: string; message?: string; code?: number },
+) {
+  const error = (
+    [err?.title || err?.message, err?.code ? `(code ${err.code})` : ""]
+      .filter(Boolean)
+      .join(" ") || "WhatsApp couldn't deliver it"
+  ).slice(0, 500);
+  const where = { providerId, status: { in: MOVES_FROM.failed } };
+  const failure = err?.code ? classifyFailure(200, err.code) : "message";
+
+  if (failure === "account" || failure === "template") {
+    const held = await prisma.whatsAppMessage.updateMany({
+      where,
+      data: {
+        status: "QUEUED",
+        providerId: null,
+        attempts: { decrement: 1 },
+        error: `On hold: ${error}`.slice(0, 500),
+      },
+    });
+    if (held.count > 0) await alertWhatsAppProblem(error, held.count);
+    return;
+  }
+  if (failure === "retry") {
+    const again = await prisma.whatsAppMessage.updateMany({
+      where: { ...where, attempts: { lt: MAX_ATTEMPTS } },
+      data: {
+        status: "QUEUED",
+        providerId: null,
+        error: `Will try again: ${error}`.slice(0, 500),
+      },
+    });
+    if (again.count > 0) return;
+  }
+  await prisma.whatsAppMessage.updateMany({
+    where,
+    data: { status: "FAILED", error },
+  });
 }
 
 /** Answers a parent; a failed answer is logged, never thrown. */

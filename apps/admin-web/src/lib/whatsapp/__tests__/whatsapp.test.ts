@@ -931,6 +931,63 @@ describe("messages to parents", () => {
       });
     });
 
+    it("holds a message Meta refuses later for payment; retries an outage", async () => {
+      const make = (n: number, attempts = 1) =>
+        prisma.whatsAppMessage.create({
+          data: {
+            schoolId,
+            kind: "FEE_RECEIPT",
+            toPhone: `9198765333${n}0`,
+            template: "kora_fee_receipt",
+            params: [
+              "Sunrise Public School",
+              "100",
+              "Child",
+              "3 Jul 2026",
+              `RCP-${n}`,
+            ],
+            status: "SENT",
+            dedupeKey: `test:late:${n}`,
+            providerId: `wamid.late.${n}`,
+            attempts,
+          },
+        });
+      const paid = await make(1);
+      const outage = await make(2);
+      const lastTry = await make(3, 3);
+      const fail = (id: string, code: number, title: string) =>
+        post(statusUpdate(id, "failed", { errors: [{ code, title }] }));
+      const row = (id: string) =>
+        prisma.whatsAppMessage.findUniqueOrThrow({ where: { id } });
+
+      // Meta took it, then refused it over payment: it waits, without
+      // using up a try, and the owner hears about it.
+      await fail("wamid.late.1", 131042, "Business eligibility payment issue");
+      expect(await row(paid.id)).toMatchObject({
+        status: "QUEUED",
+        providerId: null,
+        attempts: 0,
+        error: "On hold: Business eligibility payment issue (code 131042)",
+      });
+      expect(Sentry.captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining("131042"),
+        "error",
+      );
+
+      // A passing outage is tried again, until the tries run out.
+      await fail("wamid.late.2", 131000, "Something went wrong");
+      expect(await row(outage.id)).toMatchObject({
+        status: "QUEUED",
+        attempts: 1,
+        error: "Will try again: Something went wrong (code 131000)",
+      });
+      await fail("wamid.late.3", 131000, "Something went wrong");
+      expect(await row(lastTry.id)).toMatchObject({
+        status: "FAILED",
+        error: "Something went wrong (code 131000)",
+      });
+    });
+
     it("stops messaging a parent who replies STOP, until START", async () => {
       await post(reply("919876543210", " stop "));
       expect(
